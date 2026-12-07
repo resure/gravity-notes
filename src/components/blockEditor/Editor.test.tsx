@@ -2453,6 +2453,42 @@ describe('selection, clipboard and table edges', () => {
     });
 });
 
+describe('line breaks in table cells', () => {
+    it('⇧Enter is left to the browser as a soft break; Enter still moves down', () => {
+        renderEditor('| a | b |\n| --- | --- |\n| c | d |');
+        const cell = document.querySelector<HTMLElement>('.table-cell-content')!;
+        act(() => {
+            cell.focus();
+            setCaret(cell, 'end');
+        });
+        const soft = createEvent.keyDown(cell, {key: 'Enter', shiftKey: true});
+        act(() => {
+            fireEvent(cell, soft);
+        });
+        expect(soft.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(cell);
+
+        const hard = createEvent.keyDown(cell, {key: 'Enter'});
+        act(() => {
+            fireEvent(cell, hard);
+        });
+        expect(hard.defaultPrevented).toBe(true);
+        expect(document.activeElement?.textContent).toBe('c');
+    });
+
+    it('a break typed into a cell is saved as <br>', () => {
+        const onChange = renderEditor('| a | b |\n| --- | --- |\n| c | d |');
+        const cell = [...document.querySelectorAll<HTMLElement>('.table-cell-content')].find(
+            (el) => el.textContent === 'c',
+        )!;
+        act(() => {
+            cell.innerHTML = 'c<br>more';
+            fireEvent.input(cell);
+        });
+        expect(onChange.mock.calls.at(-1)![0]).toBe('| a | b |\n| --- | --- |\n| c<br>more | d |');
+    });
+});
+
 describe('hover handles', () => {
     it('a key press hides them until the mouse really moves', () => {
         renderEditor('one\n\ntwo');

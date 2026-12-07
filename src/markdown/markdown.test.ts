@@ -904,3 +904,24 @@ describe('takeParsedBlocks', () => {
         expect(takeParsedBlocks('---\ntitle: x\n---\n\nbody')).toBeNull();
     });
 });
+
+describe('line breaks inside table cells', () => {
+    const SOURCE = '| h1 | h2 |\n| --- | --- |\n| one<br>two | x |';
+
+    it('writes a break in a cell as <br>, keeping the row on one line', () => {
+        const cells = (html: string) => [
+            ['h1', 'h2'],
+            [html, 'x'],
+        ];
+        // The browser spells a soft break either way, depending on the engine.
+        for (const html of ['one<br>two', 'one\ntwo']) {
+            const table = block('table', '', {table: {cells: cells(html), headerRow: true}});
+            expect(blocksToMarkdown([table])).toBe(SOURCE);
+        }
+    });
+
+    it('reads <br> back as a break, so the note stays in blocks', () => {
+        expect(markdownToBlocks(SOURCE)[0].table?.cells[1][0]).toBe('one<br>two');
+        expect(isRoundTripStable(SOURCE)).toBe(true);
+    });
+});

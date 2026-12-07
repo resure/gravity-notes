@@ -344,7 +344,7 @@ export const SHORTCUTS: ShortcutDescriptor[] = [
     },
     {
         keys: 'shift+enter',
-        description: 'Line break inside the block',
+        description: 'Line break inside the block or table cell',
         group: 'Editing',
     },
     {
