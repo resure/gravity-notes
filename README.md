@@ -31,7 +31,8 @@ Screenshot of the earlier interface; this branch uses the Sol design described a
   subfolder for new Markdown notes
 - **One box, keyboard-first** (nvALT-style): type to search or create, `Enter` to open, `Esc` to
   step back — every action has a key (`⌘/` for the sheet, or [docs/shortcuts.md](docs/shortcuts.md))
-- **A block editor** for the body: slash menu, drag-to-reorder, block selection, tables, to-dos,
+- **A block editor** for the body: slash menu, drag-to-reorder, block selection, tables (rows move
+  by a drag handle or `⌥↑` / `⌥↓`), to-dos,
   images — writing the same plain `.md` files. `⌘⇧;` shows the raw Markdown behind them (with
   highlighting, find and replace, and list continuation), and a note
   the block model can't represent exactly opens on that source instead, so your file is never

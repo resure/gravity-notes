@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
-import type {ClipboardEvent, KeyboardEvent} from 'react';
+import type {ClipboardEvent, KeyboardEvent, ReactNode} from 'react';
 
 import {stripZeroWidth} from './caret';
 import {widestRow} from './types';
@@ -29,6 +29,7 @@ interface TableBlockProps {
     onAddRow: (blockId: string) => void;
     onAddColumn: (blockId: string) => void;
     onDeleteRow: (blockId: string, row: number) => void;
+    onMoveRow: (blockId: string, from: number, to: number) => void;
     onDeleteColumn: (blockId: string, column: number) => void;
     onToggleHeaderRow: (blockId: string) => void;
     onToggleHeaderColumn: (blockId: string) => void;
@@ -42,9 +43,20 @@ interface TableCellProps {
     header: boolean;
     props: TableBlockProps;
     onFocusCell: () => void;
+    /** The row's drag handle, carried by its first cell. */
+    handle?: ReactNode;
 }
 
-function TableCell({blockId, row, column, html, header, props, onFocusCell}: TableCellProps) {
+function TableCell({
+    blockId,
+    row,
+    column,
+    html,
+    header,
+    props,
+    onFocusCell,
+    handle,
+}: TableCellProps) {
     // Written by the ref callback below, so it is a mutable holder rather than a React-owned ref
     // (React 18's `useRef<T>(null)` types `.current` read-only).
     const ref = useRef<HTMLDivElement | null>(null);
@@ -62,6 +74,7 @@ function TableCell({blockId, row, column, html, header, props, onFocusCell}: Tab
 
     return (
         <td className={header ? 'table-header-cell' : undefined}>
+            {handle}
             <div
                 ref={(element) => {
                     ref.current = element;
@@ -106,11 +119,67 @@ export default function TableBlock(props: TableBlockProps) {
     const {block} = props;
     const table = block.table;
     const [focusedCell, setFocusedCell] = useState({row: 0, column: 0});
+    // A row being dragged by its handle: where it came from and the row the pointer is over.
+    const [rowDrag, setRowDrag] = useState<{from: number; over: number} | null>(null);
+    const bodyRef = useRef<HTMLTableSectionElement>(null);
     if (!table) return null;
 
     const rows = table.cells.length;
     const columns = Math.max(1, widestRow(table.cells));
     const preventBlur = (event: React.MouseEvent) => event.preventDefault();
+    // A header row is the line above the separator in the file, so it stays where it is.
+    const firstMovable = table.headerRow ? 1 : 0;
+    const canMoveRows = rows - firstMovable > 1;
+
+    /** The movable row under the pointer: the last one whose top edge is above it. */
+    const rowUnder = (y: number): number => {
+        const trs = bodyRef.current?.rows;
+        let over = firstMovable;
+        for (let index = firstMovable; index < (trs?.length ?? 0); index++) {
+            if (trs && y >= trs[index].getBoundingClientRect().top) over = index;
+        }
+        return over;
+    };
+
+    // Pointer events rather than HTML drag-and-drop: the editor's own drop handling reads a native
+    // drag over the note as a block or file being moved.
+    const rowHandle = (row: number) => (
+        <button
+            type="button"
+            className={
+                'table-row-handle' + (rowDrag?.from === row ? ' table-row-handle_dragging' : '')
+            }
+            contentEditable={false}
+            tabIndex={-1}
+            aria-label={`Move row ${row + 1}`}
+            title="Drag to move the row (⌥↑ / ⌥↓)"
+            onMouseDown={preventBlur}
+            onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+                setRowDrag({from: row, over: row});
+            }}
+            onPointerMove={(event) => {
+                if (!rowDrag) return;
+                const over = rowUnder(event.clientY);
+                if (over !== rowDrag.over) setRowDrag({...rowDrag, over});
+            }}
+            onPointerUp={() => {
+                if (rowDrag && rowDrag.over !== rowDrag.from)
+                    props.onMoveRow(block.id, rowDrag.from, rowDrag.over);
+                setRowDrag(null);
+            }}
+            onPointerCancel={() => setRowDrag(null)}
+        />
+    );
+
+    const rowClass = (row: number): string | undefined => {
+        if (!rowDrag) return undefined;
+        if (row === rowDrag.from) return 'table-row_dragging';
+        if (row !== rowDrag.over) return undefined;
+        // The line marks the edge the row will land on: above when moving up, below when down.
+        return rowDrag.over < rowDrag.from ? 'table-row_drop-before' : 'table-row_drop-after';
+    };
 
     return (
         <div className="table-block-shell">
@@ -159,9 +228,9 @@ export default function TableBlock(props: TableBlockProps) {
 
             <div className="table-scroll">
                 <table className="simple-table">
-                    <tbody>
+                    <tbody ref={bodyRef}>
                         {table.cells.map((cells, row) => (
-                            <tr key={row}>
+                            <tr key={row} className={rowClass(row)}>
                                 {Array.from({length: columns}, (_, column) => (
                                     <TableCell
                                         key={column}
@@ -175,6 +244,11 @@ export default function TableBlock(props: TableBlockProps) {
                                         }
                                         props={props}
                                         onFocusCell={() => setFocusedCell({row, column})}
+                                        handle={
+                                            column === 0 && canMoveRows && row >= firstMovable
+                                                ? rowHandle(row)
+                                                : undefined
+                                        }
                                     />
                                 ))}
                             </tr>
