@@ -6,7 +6,7 @@ import {markdown, markdownKeymap, markdownLanguage} from '@codemirror/lang-markd
 import {HighlightStyle, bracketMatching, syntaxHighlighting} from '@codemirror/language';
 import {languages} from '@codemirror/language-data';
 import {highlightSelectionMatches, search, searchKeymap} from '@codemirror/search';
-import {Compartment, EditorState} from '@codemirror/state';
+import {Compartment, EditorSelection, EditorState} from '@codemirror/state';
 import {
     Decoration,
     type DecorationSet,
@@ -36,6 +36,28 @@ function withoutAppChords(bindings: readonly KeyBinding[]): KeyBinding[] {
         return !GLOBAL_CHORDS.has(normalizeChord(keys));
     });
 }
+
+// A backtick typed over a selection wraps it in inline code instead of replacing it — the block
+// editor does the same. (Not via closeBrackets: that would also pair a bare backtick.)
+const wrapSelectionInCode = EditorView.inputHandler.of((view, _from, _to, text) => {
+    const {state} = view;
+    if (text !== '`' || state.selection.ranges.every((range) => range.empty)) return false;
+    view.dispatch(
+        state.changeByRange((range) =>
+            range.empty
+                ? {range}
+                : {
+                      changes: [
+                          {from: range.from, insert: '`'},
+                          {from: range.to, insert: '`'},
+                      ],
+                      range: EditorSelection.range(range.anchor + 1, range.head + 1),
+                  },
+        ),
+        {userEvent: 'input.type', scrollIntoView: true},
+    );
+    return true;
+});
 
 const markdownStyle = HighlightStyle.define([
     {tag: tags.heading, fontWeight: '700', color: 'var(--text-1)'},
@@ -184,6 +206,7 @@ const SourceEditor = forwardRef<SourceHandle, SourceSurfaceProps>(function Sourc
                               markdown({base: markdownLanguage, codeLanguages: languages}),
                               syntaxHighlighting(markdownStyle),
                               wikiLinks,
+                              wrapSelectionInCode,
                           ]),
                     theme(plainText),
                     EditorView.contentAttributes.of({
