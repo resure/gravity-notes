@@ -65,6 +65,7 @@ export interface BlockHandlers {
     onTableAddRow: (blockId: string) => void;
     onTableAddColumn: (blockId: string) => void;
     onTableDeleteRow: (blockId: string, row: number) => void;
+    onTableMoveRow: (blockId: string, from: number, to: number) => void;
     onTableDeleteColumn: (blockId: string, column: number) => void;
     onTableToggleHeaderRow: (blockId: string) => void;
     onTableToggleHeaderColumn: (blockId: string) => void;
@@ -237,6 +238,7 @@ function Block({
                     onAddRow={handlers.onTableAddRow}
                     onAddColumn={handlers.onTableAddColumn}
                     onDeleteRow={handlers.onTableDeleteRow}
+                    onMoveRow={handlers.onTableMoveRow}
                     onDeleteColumn={handlers.onTableDeleteColumn}
                     onToggleHeaderRow={handlers.onTableToggleHeaderRow}
                     onToggleHeaderColumn={handlers.onTableToggleHeaderColumn}

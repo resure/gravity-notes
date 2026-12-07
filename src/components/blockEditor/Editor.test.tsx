@@ -2453,6 +2453,103 @@ describe('selection, clipboard and table edges', () => {
     });
 });
 
+describe('moving table rows', () => {
+    const TABLE = '| h1 | h2 |\n| --- | --- |\n| one | 1 |\n| two | 2 |\n| three | 3 |';
+
+    function cellWith(text: string) {
+        return [...document.querySelectorAll<HTMLElement>('.table-cell-content')].find(
+            (cell) => cell.textContent === text,
+        )!;
+    }
+
+    function press(cell: HTMLElement, key: 'ArrowUp' | 'ArrowDown') {
+        act(() => {
+            fireEvent.keyDown(cell, {key, altKey: true});
+        });
+    }
+
+    it('⌥↓ / ⌥↑ move the row and the caret goes with it', () => {
+        const onChange = renderEditor(TABLE);
+        const cell = cellWith('one');
+        act(() => {
+            cell.focus();
+            setCaret(cell, 2);
+        });
+        press(cell, 'ArrowDown');
+        expect(onChange.mock.calls.at(-1)![0]).toBe(
+            '| h1 | h2 |\n| --- | --- |\n| two | 2 |\n| one | 1 |\n| three | 3 |',
+        );
+        expect(document.activeElement?.textContent).toBe('one');
+        expect(window.getSelection()?.focusOffset).toBe(2);
+
+        press(document.activeElement as HTMLElement, 'ArrowUp');
+        expect(onChange.mock.calls.at(-1)![0]).toBe(TABLE);
+        expect(document.activeElement?.textContent).toBe('one');
+    });
+
+    it('keeps the header row in place and stops at the table’s edges', () => {
+        const onChange = renderEditor(TABLE);
+        // The first body row cannot take the header's place…
+        press(cellWith('one'), 'ArrowUp');
+        // …the header cannot move down, and the last row has nowhere to go.
+        press(cellWith('h1'), 'ArrowDown');
+        press(cellWith('three'), 'ArrowDown');
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('drags a row by its handle to the row under the pointer', () => {
+        const onChange = renderEditor(TABLE);
+        const rows = [...document.querySelectorAll<HTMLTableRowElement>('.simple-table tr')];
+        for (const [index, row] of rows.entries()) {
+            vi.spyOn(row, 'getBoundingClientRect').mockImplementation(
+                () => new DOMRect(0, index * 40, 300, 40),
+            );
+        }
+        // One handle per body row; none on the header.
+        expect(rows[0].querySelector('.table-row-handle')).toBeNull();
+        const handle = rows[1].querySelector<HTMLElement>('.table-row-handle')!;
+
+        act(() => {
+            fireEvent.pointerDown(handle, {button: 0, pointerId: 1});
+        });
+        act(() => {
+            fireEvent.pointerMove(handle, {pointerId: 1, clientY: 130});
+        });
+        expect(rows[1]).toHaveClass('table-row_dragging');
+        expect(rows[3]).toHaveClass('table-row_drop-after');
+        act(() => {
+            fireEvent.pointerUp(handle, {pointerId: 1, clientY: 130});
+        });
+        expect(onChange.mock.calls.at(-1)![0]).toBe(
+            '| h1 | h2 |\n| --- | --- |\n| two | 2 |\n| three | 3 |\n| one | 1 |',
+        );
+        expect(document.querySelector('.table-row_dragging')).toBeNull();
+    });
+
+    it('a drag released above the header lands on the first body row at most', () => {
+        const onChange = renderEditor(TABLE);
+        const rows = [...document.querySelectorAll<HTMLTableRowElement>('.simple-table tr')];
+        for (const [index, row] of rows.entries()) {
+            vi.spyOn(row, 'getBoundingClientRect').mockImplementation(
+                () => new DOMRect(0, index * 40, 300, 40),
+            );
+        }
+        const handle = rows[3].querySelector<HTMLElement>('.table-row-handle')!;
+        act(() => {
+            fireEvent.pointerDown(handle, {button: 0, pointerId: 1});
+        });
+        act(() => {
+            fireEvent.pointerMove(handle, {pointerId: 1, clientY: -50});
+        });
+        act(() => {
+            fireEvent.pointerUp(handle, {pointerId: 1, clientY: -50});
+        });
+        expect(onChange.mock.calls.at(-1)![0]).toBe(
+            '| h1 | h2 |\n| --- | --- |\n| three | 3 |\n| one | 1 |\n| two | 2 |',
+        );
+    });
+});
+
 describe('hover handles', () => {
     it('a key press hides them until the mouse really moves', () => {
         renderEditor('one\n\ntwo');

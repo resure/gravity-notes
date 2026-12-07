@@ -79,6 +79,7 @@ The block editor owns these itself; they do nothing outside the body.
 | `⇧Enter`    | Line break inside the block                                           |
 | `⌘]` / `⌘[` | Indent / outdent the block                                            |
 | `Tab`       | Indent the block (`⇧Tab` outdents); in a table, move to the next cell |
+| `⌥↑` / `⌥↓` | In a table, move the row up / down (the header row stays in place)    |
 | `Esc`       | Select the block; again to leave the editor                           |
 
 As you type, `# ` through `###### ` make headings; `- `, `* ` and `+ ` make bullets;
