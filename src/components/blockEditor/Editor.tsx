@@ -2203,10 +2203,11 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         }
 
         if (e.key === 'Enter' && !mod) {
-            // A cell is one line in a pipe table, so Enter moves down, as in a spreadsheet,
-            // rather than letting the browser insert a break the file would flatten.
-            e.preventDefault();
+            // ⇧Enter is a native soft break inside the cell, as in a text block; the row stays one
+            // line of the file because the writer spells the break `<br>`.
             if (e.shiftKey) return;
+            // Plain Enter moves down, as in a spreadsheet.
+            e.preventDefault();
             if (row < table.cells.length - 1)
                 focusNow(tableCellId(blockId, row + 1, column), 'end');
             else addTableRow(blockId);

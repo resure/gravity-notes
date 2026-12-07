@@ -76,7 +76,7 @@ The block editor owns these itself; they do nothing outside the body.
 | `⌘⌥6`       | Numbered list                                                         |
 | `⌘⌥7`       | Toggle                                                                |
 | `⌘⌥8`       | Code block (pressing a block's own chord again turns it back to text) |
-| `⇧Enter`    | Line break inside the block                                           |
+| `⇧Enter`    | Line break inside the block or table cell                             |
 | `⌘]` / `⌘[` | Indent / outdent the block                                            |
 | `Tab`       | Indent the block (`⇧Tab` outdents); in a table, move to the next cell |
 | `Esc`       | Select the block; again to leave the editor                           |
