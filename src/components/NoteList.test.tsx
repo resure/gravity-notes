@@ -698,23 +698,27 @@ describe('NoteList — right-click context menu', () => {
         expect(props.onDuplicate).toHaveBeenCalledWith('Beta.md');
     });
 
-    it('right-click on empty list space offers New, not the per-note actions', async () => {
+    it('right-click on empty list space offers New and Reload, not the per-note actions', async () => {
         const user = userEvent.setup();
-        const {props} = setup();
+        const onReload = vi.fn();
+        const {props} = setup({onReload});
         // The scroll viewport around the rows — the list's empty space.
         const viewport = screen.getByRole('listbox', {name: 'Notes'}).closest('.note-list__items');
         fireEvent.contextMenu(viewport as HTMLElement);
-        const item = await screen.findByRole('menuitem', {name: /New/});
-        expect(screen.queryByRole('menuitem', {name: /Rename/})).not.toBeInTheDocument();
-        await user.click(item);
+        await user.click(await screen.findByRole('menuitem', {name: /New/}));
         expect(props.onCreate).toHaveBeenCalledTimes(1);
+
+        fireEvent.contextMenu(viewport as HTMLElement);
+        expect(screen.queryByRole('menuitem', {name: /Rename/})).not.toBeInTheDocument();
+        await user.click(await screen.findByRole('menuitem', {name: /Reload/}));
+        expect(onReload).toHaveBeenCalledTimes(1);
     });
 
-    it('the empty-space menu also opens on an empty list', async () => {
+    it('the empty-space menu also opens on an empty list, without Reload when not wired', async () => {
         setup({notes: []});
         fireEvent.contextMenu(screen.getByRole('listbox', {name: 'Notes'}));
         expect(await screen.findByRole('menuitem', {name: /New/})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: /Reload/})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: /Reload/})).not.toBeInTheDocument();
     });
 });
 

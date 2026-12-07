@@ -124,6 +124,8 @@ export interface NoteListProps {
     onEscapeList: () => void;
     /** Create a note in the currently-selected folder. */
     onCreate: () => void;
+    /** Re-sync the list from the store — offered in the empty-space context menu (absent = hidden). */
+    onReload?: () => void;
     /** Ask to move a note — opens the "Move to…" picker (owned by the workspace). */
     onRequestMove: (id: string) => void;
     /** Duplicate a note (shares its attachments). */
@@ -475,6 +477,7 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
         tapToOpen,
         onEscapeList,
         onCreate,
+        onReload,
         onRequestMove,
         onDuplicate,
         onOpenInNewWindow,
@@ -839,15 +842,13 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
 
     const onEditCancel = useCallback(() => setEditingId(null), []);
 
-    // The list's own actions, for a right-click on empty space. "Reload" stands in for the one in
-    // the webview's native menu, which this menu replaces: a full page reload.
+    // The list's own actions, for a right-click on empty space. "Reload" is the orb menu's "Reload
+    // notes" re-sync, standing in for the page reload of the webview's native menu this replaces.
     const listMenuItems = () => [
         {text: 'New', iconStart: <Plus size={16} />, action: () => onCreate()},
-        {
-            text: 'Reload',
-            iconStart: <Refresh size={16} />,
-            action: () => window.location.reload(),
-        },
+        ...(onReload
+            ? [{text: 'Reload', iconStart: <Refresh size={16} />, action: () => onReload()}]
+            : []),
     ];
 
     // The per-note action list, shared by the row's ⋯ menu and the right-click context menu. Delete
