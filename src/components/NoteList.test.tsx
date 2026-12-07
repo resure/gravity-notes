@@ -697,6 +697,24 @@ describe('NoteList — right-click context menu', () => {
         await user.click(await screen.findByRole('menuitem', {name: /Duplicate/}));
         expect(props.onDuplicate).toHaveBeenCalledWith('Beta.md');
     });
+
+    it('right-click on empty list space offers New, not the per-note actions', async () => {
+        const user = userEvent.setup();
+        const {props} = setup();
+        // The scroll viewport around the rows — the list's empty space.
+        const viewport = screen.getByRole('listbox', {name: 'Notes'}).closest('.note-list__items');
+        fireEvent.contextMenu(viewport as HTMLElement);
+        const item = await screen.findByRole('menuitem', {name: /New/});
+        expect(screen.queryByRole('menuitem', {name: /Rename/})).not.toBeInTheDocument();
+        await user.click(item);
+        expect(props.onCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('the empty-space menu also opens on an empty list', async () => {
+        setup({notes: []});
+        fireEvent.contextMenu(screen.getByRole('listbox', {name: 'Notes'}));
+        expect(await screen.findByRole('menuitem', {name: /New/})).toBeInTheDocument();
+    });
 });
 
 describe('NoteList — row memoization (perf)', () => {
