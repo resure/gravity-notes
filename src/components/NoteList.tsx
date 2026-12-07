@@ -34,6 +34,7 @@ import {
     PinFill,
     PinSlash,
     Plus,
+    Refresh,
     Trash,
     Xmark,
 } from '../icons/icons';
@@ -123,6 +124,8 @@ export interface NoteListProps {
     onEscapeList: () => void;
     /** Create a note in the currently-selected folder. */
     onCreate: () => void;
+    /** Re-sync the list from the store — offered in the empty-space context menu (absent = hidden). */
+    onReload?: () => void;
     /** Ask to move a note — opens the "Move to…" picker (owned by the workspace). */
     onRequestMove: (id: string) => void;
     /** Duplicate a note (shares its attachments). */
@@ -404,6 +407,7 @@ interface NoteViewportProps {
     iconPickerIndex: number;
     showCrumbs: boolean;
     onItemsRendered: () => void;
+    onContextMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
     children: (virtualizer: NoteListVirtualizer) => ReactNode;
 }
 
@@ -418,6 +422,7 @@ const NoteViewport = forwardRef<NoteListVirtualizer, NoteViewportProps>(function
         iconPickerIndex,
         showCrumbs,
         onItemsRendered,
+        onContextMenu,
         children,
     },
     ref,
@@ -447,7 +452,11 @@ const NoteViewport = forwardRef<NoteListVirtualizer, NoteViewportProps>(function
     useLayoutEffect(onItemsRendered);
 
     return (
-        <div ref={scrollRef} className="note-list__items virtual-scroll">
+        <div
+            ref={scrollRef}
+            className="note-list__items virtual-scroll"
+            onContextMenu={onContextMenu}
+        >
             {children(virtualizer)}
         </div>
     );
@@ -468,6 +477,7 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
         tapToOpen,
         onEscapeList,
         onCreate,
+        onReload,
         onRequestMove,
         onDuplicate,
         onOpenInNewWindow,
@@ -495,8 +505,9 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
     // both the row's ⋯ button and the right-click context menu: mounting a DropdownMenu (and building
     // its items) per row would be a large render cost on a folder with thousands of notes. The anchor
     // is the ⋯ button element, or a zero-size virtual element at the cursor for a right-click.
+    // `note: null` is the list's own menu — a right-click on the empty space around the rows.
     const [menu, setMenu] = useState<{
-        note: NoteMeta;
+        note: NoteMeta | null;
         anchor: {getBoundingClientRect: () => DOMRect};
     } | null>(null);
     // The note + anchor for the one open icon picker (null = closed) — the same shared-instance
@@ -520,14 +531,14 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
     const focusableIndex = focusableId ? noteIds.indexOf(focusableId) : -1;
     // The open row popovers' anchor rows (kept mounted below, so a scroll can't tear an anchor out
     // from under its popup); -1 = closed, or the note has left the list.
-    const menuIndex = menu ? noteIds.indexOf(menu.note.id) : -1;
+    const menuIndex = menu?.note ? noteIds.indexOf(menu.note.id) : -1;
     const iconPickerIndex = iconPicker ? noteIds.indexOf(iconPicker.noteId) : -1;
 
     // Close an open row popover when its note leaves the list (deleted, filtered out by a new
     // search, or renamed to a new id) — its anchor row is then no longer kept mounted, and a popup
     // on a dead anchor just floats stale. Membership is read off the indexes derived above.
     useEffect(() => {
-        if (menu && menuIndex === -1) setMenu(null);
+        if (menu?.note && menuIndex === -1) setMenu(null);
         if (iconPicker && iconPickerIndex === -1) setIconPicker(null);
     }, [menu, menuIndex, iconPicker, iconPickerIndex]);
 
@@ -722,8 +733,18 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
         setMenu({note, anchor: {getBoundingClientRect: () => new DOMRect(x, y, 0, 0)}});
     }, []);
 
+    // Right-click on the list's empty space (anything in the viewport a note row didn't claim —
+    // rows preventDefault their own contextmenu): the list-level menu, replacing the webview's
+    // native one.
+    const onContextMenuList = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        const {clientX: x, clientY: y} = event;
+        setMenu({note: null, anchor: {getBoundingClientRect: () => new DOMRect(x, y, 0, 0)}});
+    }, []);
+
     const onOpenMenu = useCallback((note: NoteMeta, anchor: HTMLElement) => {
-        setMenu((open) => (open?.note.id === note.id ? null : {note, anchor}));
+        setMenu((open) => (open?.note?.id === note.id ? null : {note, anchor}));
     }, []);
 
     const onOpenIconPicker = useCallback((noteId: string, anchor: HTMLElement) => {
@@ -820,6 +841,15 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
     }, []);
 
     const onEditCancel = useCallback(() => setEditingId(null), []);
+
+    // The list's own actions, for a right-click on empty space. "Reload" is the orb menu's "Reload
+    // notes" re-sync, standing in for the page reload of the webview's native menu this replaces.
+    const listMenuItems = () => [
+        {text: 'New', iconStart: <Plus size={16} />, action: () => onCreate()},
+        ...(onReload
+            ? [{text: 'Reload', iconStart: <Refresh size={16} />, action: () => onReload()}]
+            : []),
+    ];
 
     // The per-note action list, shared by the row's ⋯ menu and the right-click context menu. Delete
     // is its own group, so the menu draws its one hairline above it.
@@ -1007,6 +1037,7 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
                 iconPickerIndex={iconPickerIndex}
                 showCrumbs={showCrumbs}
                 onItemsRendered={focusPendingRow}
+                onContextMenu={onContextMenuList}
             >
                 {(rowVirtualizer) =>
                     rowVirtualizer.options.count === 0 ? (
@@ -1061,7 +1092,7 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
                                                     }
                                                     editInputRef={editInputRef}
                                                     registerRef={registerRef}
-                                                    menuOpen={menu?.note.id === note.id}
+                                                    menuOpen={menu?.note?.id === note.id}
                                                     icon={icons[note.id]}
                                                     onOpenIconPicker={onOpenIconPicker}
                                                     showIcons={showIcons}
@@ -1178,7 +1209,7 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
                 }}
                 renderSwitcher={() => <span hidden />}
                 popupProps={{anchorElement: menu?.anchor, className: 'note-list__menu'}}
-                items={menu ? noteMenuItems(menu.note) : []}
+                items={menu ? (menu.note ? noteMenuItems(menu.note) : listMenuItems()) : []}
             />
 
             {/* The one shared icon picker — controlled, anchored to whichever row's glyph button
