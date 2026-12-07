@@ -34,6 +34,7 @@ import {
     PinFill,
     PinSlash,
     Plus,
+    Refresh,
     Trash,
     Xmark,
 } from '../icons/icons';
@@ -838,9 +839,15 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
 
     const onEditCancel = useCallback(() => setEditingId(null), []);
 
-    // The list's own actions, for a right-click on empty space.
+    // The list's own actions, for a right-click on empty space. "Reload" stands in for the one in
+    // the webview's native menu, which this menu replaces: a full page reload.
     const listMenuItems = () => [
         {text: 'New', iconStart: <Plus size={16} />, action: () => onCreate()},
+        {
+            text: 'Reload',
+            iconStart: <Refresh size={16} />,
+            action: () => window.location.reload(),
+        },
     ];
 
     // The per-note action list, shared by the row's ⋯ menu and the right-click context menu. Delete

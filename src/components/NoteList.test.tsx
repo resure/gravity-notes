@@ -714,6 +714,7 @@ describe('NoteList — right-click context menu', () => {
         setup({notes: []});
         fireEvent.contextMenu(screen.getByRole('listbox', {name: 'Notes'}));
         expect(await screen.findByRole('menuitem', {name: /New/})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: /Reload/})).toBeInTheDocument();
     });
 });
 
