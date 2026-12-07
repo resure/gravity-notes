@@ -557,6 +557,22 @@ export function toggleInlineCode(): void {
     }
 }
 
+/**
+ * Backtick typed over a selection: wrap it in inline code instead of replacing it. Returns false —
+ * leaving the key to type as usual — when there is no selection inside `el`, or it already sits
+ * in inline code (there the backtick replaces the text like any other character).
+ */
+export function wrapSelectionInCode(el: HTMLElement): boolean {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
+    const container = sel.getRangeAt(0).commonAncestorContainer;
+    if (!el.contains(container)) return false;
+    const containerEl = container instanceof Element ? container : container.parentElement;
+    if (containerEl?.closest('code')) return false;
+    toggleInlineCode();
+    return true;
+}
+
 export function tryInlineMarkdown(el: HTMLElement): boolean {
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;

@@ -44,6 +44,37 @@ describe('SourceEditor', () => {
     });
 });
 
+describe('SourceEditor — backtick over a selection', () => {
+    /** Feed typed text through CodeMirror's input handlers, as a keystroke would. */
+    function type(view: EditorView, text: string) {
+        const {from, to} = view.state.selection.main;
+        return view.state
+            .facet(EditorView.inputHandler)
+            .some((handler) => handler(view, from, to, text, () => view.state.update({})));
+    }
+
+    it('wraps the selection in inline code and keeps it selected', () => {
+        const {content, onChange} = mount('say hello world');
+        const view = EditorView.findFromDOM(content)!;
+        act(() => view.dispatch({selection: {anchor: 4, head: 9}}));
+        let handled = false;
+        act(() => {
+            handled = type(view, '`');
+        });
+        expect(handled).toBe(true);
+        expect(onChange).toHaveBeenLastCalledWith('say `hello` world');
+        const {from, to} = view.state.selection.main;
+        expect(view.state.sliceDoc(from, to)).toBe('hello');
+    });
+
+    it('leaves a bare backtick to type as usual', () => {
+        const {content} = mount('say hello world');
+        const view = EditorView.findFromDOM(content)!;
+        act(() => view.dispatch({selection: {anchor: 4}}));
+        expect(type(view, '`')).toBe(false);
+    });
+});
+
 describe('SourceEditor — plain text', () => {
     it('keeps Markdown punctuation literal and does not continue lists', () => {
         const ref = createRef<SourceHandle>();
