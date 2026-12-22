@@ -373,7 +373,9 @@ The round trip is meant to be a fixed point: opening a note and saving it unchan
 the file. Two rules protect that in the small — a `[[wiki link]]` is never escaped (it stays the
 literal bytes Obsidian writes, which is also what the backlink scan reads), and a soft line break
 inside a block is written as a plain newline rather than a backslash, so files don't sprout
-punctuation on first save.
+punctuation on first save. A **table cell** is the exception: its row has to stay on one line of the
+file, so a break there (`⇧Enter`) is written as `<br>`, including one at the end of the cell. Inside
+inline code `<br>` would be literal text, so the code span is split around it: `` `one`<br>`two` ``.
 
 Intent isn't proof, so the editor **checks** instead of assuming. On load it parses the file into
 blocks, writes those back out, and compares the result to the bytes it started from. If they differ

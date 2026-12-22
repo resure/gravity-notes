@@ -20,6 +20,7 @@ import type {Block, BlockType, ColumnAlign, TableData} from '../components/block
 
 import {wrapBlockColor} from './color';
 import {
+    cellHtmlToMarkdown,
     encodeLinkDestination,
     escapeMarkdownText,
     inlineHtmlToCodeText,
@@ -416,9 +417,7 @@ function tableLines(block: Block, indent: string): string[] {
     // A row is one line of the file, so a line break inside a cell (⇧Enter) is written as `<br>` —
     // what GFM renderers draw as a break there, and what the parser reads back as one.
     const text = (row: string[], column: number) =>
-        inlineHtmlToMarkdown(row[column] ?? '')
-            .replace(/\|/g, '\\|')
-            .replace(/\n/g, '<br>');
+        cellHtmlToMarkdown(row[column] ?? '').replace(/\|/g, '\\|');
 
     // GFM has no headerless table, so a table whose first row is data gets an EMPTY header row —
     // which the parser reads back as `headerRow: false` rather than as a real row.

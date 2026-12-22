@@ -196,6 +196,49 @@ const WRAPPERS: Record<string, string> = {
  * growing backslashes it didn't have.
  */
 export function inlineHtmlToMarkdown(html: string): string {
+    // A trailing break (a closing `</div>`, or a stray `<br>` at the end) carries no meaning and
+    // would come back as an empty last line.
+    return serializeInline(html).replace(/\n+$/, '');
+}
+
+/** The closing tags a cell's content may end in. */
+const CLOSERS = String.raw`((?:<\/[a-z][a-z0-9]*>)*)$`;
+const TRAILING_WRAPPER = /(?:<\/(?:div|p)>)+$/i;
+const TRAILING_PLACEHOLDER = new RegExp(String.raw`(?:<br\s*\/?>|\n)${CLOSERS}`, 'i');
+const EMPTY_FORMATTING = /<(?!div\b|p\b)([a-z][a-z0-9]*)\b[^>]*><\/\1>/gi;
+const TRAILING_BREAK = new RegExp(String.raw`<br>${CLOSERS}`, 'i');
+
+/**
+ * {@link inlineHtmlToMarkdown} for a table cell, whose row is one line of the file: a break is
+ * written `<br>`. Two things follow from that spelling:
+ *
+ * - a break at the END of a cell is kept. The browser draws one only when another break follows it,
+ *   so the last break in the DOM is that placeholder and is dropped;
+ * - a code span is split around a break, since `<br>` inside backticks is literal text.
+ */
+export function cellHtmlToMarkdown(html: string): string {
+    let source = html.replace(TRAILING_WRAPPER, '').replace(TRAILING_PLACEHOLDER, '$1');
+    // WebKit repeats the formatting around the placeholder; left empty, it would write `****`.
+    for (let before = ''; before !== source;) {
+        before = source;
+        source = source.replace(EMPTY_FORMATTING, '');
+    }
+    const content = source.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_, body: string) =>
+        body
+            .split(/<br\s*\/?>|\n/i)
+            .map((line) => (line ? `<code>${line}</code>` : ''))
+            .join('<br>'),
+    );
+    return serializeInline(content).replace(/\n/g, '<br>');
+}
+
+/** Inverse of {@link cellHtmlToMarkdown}: puts back the placeholder that makes a last break show. */
+export function cellMarkdownToHtml(markdown: string): string {
+    const html = inlineMarkdownToHtml(markdown);
+    return TRAILING_BREAK.test(html) ? `${html}<br>` : html;
+}
+
+function serializeInline(html: string): string {
     let out = '';
     let index = 0;
     // Inside a <code> span nothing is escaped and no nested markup applies.
@@ -389,9 +432,7 @@ export function inlineHtmlToMarkdown(html: string): string {
         }
         out += wrapper;
     }
-    // A trailing break (a closing `</div>`, or a stray `<br>` at the end) carries no meaning and
-    // would come back as an empty last line.
-    return out.replace(/\n+$/, '');
+    return out;
 }
 
 /**

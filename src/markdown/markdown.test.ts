@@ -924,4 +924,42 @@ describe('line breaks inside table cells', () => {
         expect(markdownToBlocks(SOURCE)[0].table?.cells[1][0]).toBe('one<br>two');
         expect(isRoundTripStable(SOURCE)).toBe(true);
     });
+
+    const save = (html: string) =>
+        blocksToMarkdown([block('table', '', {table: {cells: [['h'], [html]], headerRow: true}})])
+            .split('\n')
+            .at(-1);
+
+    it.each([
+        // A code span is split: `<br>` inside backticks would be literal text.
+        ['<code>one<br>two</code>', '| `one`<br>`two` |'],
+        ['<code>one\ntwo</code>', '| `one`<br>`two` |'],
+        ['<code>one<br><br></code>', '| `one`<br> |'],
+        // A break at the end is kept; the last one in the DOM is the browser's placeholder.
+        ['one<br><br>', '| one<br> |'],
+        ['one\n\n', '| one<br> |'],
+        ['one<br>', '| one |'],
+        ['<strong>one<br><br></strong>', '| **one<br>** |'],
+        ['<br>', '|  |'],
+        ['one<div>two</div>', '| one<br>two |'],
+        // WebKit's spelling of the same breaks.
+        ['one<div><br></div>', '| one<br> |'],
+        ['one<div><br></div><div><br></div>', '| one<br><br> |'],
+        ['one<div><br></div><div>two</div>', '| one<br><br>two |'],
+        ['<code>one</code><div><code>two</code></div>', '| `one`<br>`two` |'],
+        ['<code>one</code><div><code><br></code></div>', '| `one`<br> |'],
+        ['<strong>one</strong><div><strong><br></strong></div>', '| **one**<br> |'],
+        ['<b>one</b><div><b><i><br></i></b></div>', '| **one**<br> |'],
+    ])('saves %j as %s and reloads it unchanged', (html, row) => {
+        expect(save(html)).toBe(row);
+        const source = `| h |\n| --- |\n${row}`;
+        expect(isRoundTripStable(source)).toBe(true);
+        expect(blocksToMarkdown(markdownToBlocks(source))).toBe(source);
+    });
+
+    it('reloads a break at the end of a cell with the placeholder that makes it show', () => {
+        expect(markdownToBlocks('| h |\n| --- |\n| one<br> |')[0].table?.cells[1][0]).toBe(
+            'one<br><br>',
+        );
+    });
 });
