@@ -21,6 +21,7 @@ import {defaultRangeExtractor, useVirtualizer} from '@tanstack/react-virtual';
 import type {Virtualizer} from '@tanstack/react-virtual';
 
 import {useHeldValue} from '../hooks/useHeldValue';
+import {useMenuAnchorKey} from '../hooks/useMenuAnchorKey';
 import {
     ArrowRight,
     Copy,
@@ -499,6 +500,7 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
         note: NoteMeta;
         anchor: {getBoundingClientRect: () => DOMRect};
     } | null>(null);
+    const menuKey = useMenuAnchorKey(menu?.anchor);
     // The note + anchor for the one open icon picker (null = closed) — the same shared-instance
     // pattern as the action menu above: a whole IconPicker (popup + its own virtualizer) per row
     // was a large per-row render cost, and an open per-row popup died with its row when it left
@@ -1172,6 +1174,7 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
                 substitutes its default ⋯ switcher when renderSwitcher returns null/undefined, so return
                 a hidden element instead — otherwise that kebab leaks in as a stray bottom-left button. */}
             <DropdownMenu
+                key={menuKey}
                 open={menu !== null}
                 onOpenToggle={(open: boolean) => {
                     if (!open) setMenu(null);

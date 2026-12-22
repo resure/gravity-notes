@@ -697,6 +697,27 @@ describe('NoteList — right-click context menu', () => {
         await user.click(await screen.findByRole('menuitem', {name: /Duplicate/}));
         expect(props.onDuplicate).toHaveBeenCalledWith('Beta.md');
     });
+
+    it('opens the ⋯ menu at its button after a right-click opened it at the cursor', async () => {
+        const user = userEvent.setup();
+        setup();
+        const button = screen.getAllByRole('button', {name: 'Note actions'})[0];
+        vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(200, 40, 20, 20));
+        const position = async () => {
+            const popup = (await screen.findByRole('menuitem', {name: /Rename/})).closest(
+                '[data-floating-ui-placement]',
+            ) as HTMLElement;
+            return popup.style.transform;
+        };
+        fireEvent.contextMenu(screen.getByRole('option', {name: /Beta/}), {
+            clientX: 90,
+            clientY: 500,
+        });
+        await position();
+        await user.keyboard('{Escape}');
+        await user.click(button);
+        await waitFor(async () => expect(await position()).toContain('translate(204px'));
+    });
 });
 
 describe('NoteList — row memoization (perf)', () => {
