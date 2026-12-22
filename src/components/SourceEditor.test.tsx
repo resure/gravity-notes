@@ -1,5 +1,6 @@
 import {createRef} from 'react';
 
+import {EditorSelection} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
 import {fireEvent, render} from '@testing-library/react';
 import {act} from 'react-dom/test-utils';
@@ -65,6 +66,42 @@ describe('SourceEditor — backtick over a selection', () => {
         expect(onChange).toHaveBeenLastCalledWith('say `hello` world');
         const {from, to} = view.state.selection.main;
         expect(view.state.sliceDoc(from, to)).toBe('hello');
+    });
+
+    it.each([
+        ['a ` b', '``a ` b``'],
+        ['`a', '`` `a ``'],
+    ])('sizes and pads the delimiter around %s', (text, expected) => {
+        const {content, onChange} = mount(text);
+        const view = EditorView.findFromDOM(content)!;
+        act(() => view.dispatch({selection: {anchor: 0, head: text.length}}));
+        act(() => {
+            type(view, '`');
+        });
+        expect(onChange).toHaveBeenLastCalledWith(expected);
+        const {from, to} = view.state.selection.main;
+        expect(view.state.sliceDoc(from, to)).toBe(text);
+    });
+
+    it('types a backtick at an empty cursor beside a wrapped selection', () => {
+        const {content, onChange} = mount('one two');
+        const view = EditorView.findFromDOM(content)!;
+        act(() =>
+            view.dispatch({
+                selection: EditorSelection.create([
+                    EditorSelection.range(0, 3),
+                    EditorSelection.cursor(7),
+                ]),
+            }),
+        );
+        act(() => {
+            type(view, '`');
+        });
+        expect(onChange).toHaveBeenLastCalledWith('`one` two`');
+        expect(view.state.selection.ranges.map(({from, to}) => [from, to])).toEqual([
+            [1, 4],
+            [10, 10],
+        ]);
     });
 
     it('leaves a bare backtick to type as usual', () => {

@@ -20,6 +20,7 @@ import {
 } from '@codemirror/view';
 import {tags} from '@lezer/highlight';
 
+import {codeSpanDelimiters} from '../markdown';
 import {GLOBAL_CHORDS, normalizeChord} from '../shortcuts';
 
 import type {SourceHandle, SourceSurfaceProps} from './SourceSurface';
@@ -43,17 +44,24 @@ const wrapSelectionInCode = EditorView.inputHandler.of((view, _from, _to, text) 
     const {state} = view;
     if (text !== '`' || state.selection.ranges.every((range) => range.empty)) return false;
     view.dispatch(
-        state.changeByRange((range) =>
-            range.empty
-                ? {range}
-                : {
-                      changes: [
-                          {from: range.from, insert: '`'},
-                          {from: range.to, insert: '`'},
-                      ],
-                      range: EditorSelection.range(range.anchor + 1, range.head + 1),
-                  },
-        ),
+        state.changeByRange((range) => {
+            // An empty cursor among the selections just types its backtick.
+            if (range.empty) {
+                return {
+                    changes: {from: range.from, insert: text},
+                    range: EditorSelection.cursor(range.from + text.length),
+                };
+            }
+            const {fence, padding} = codeSpanDelimiters(state.sliceDoc(range.from, range.to));
+            const open = fence + padding;
+            return {
+                changes: [
+                    {from: range.from, insert: open},
+                    {from: range.to, insert: padding + fence},
+                ],
+                range: EditorSelection.range(range.anchor + open.length, range.head + open.length),
+            };
+        }),
         {userEvent: 'input.type', scrollIntoView: true},
     );
     return true;

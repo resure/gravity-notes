@@ -2778,6 +2778,35 @@ describe('BlockEditor — backtick wraps a selection in inline code', () => {
         expect(window.getSelection()?.toString()).toBe('hello');
     });
 
+    it.each([
+        ['formatting', 'one **two** three', '`one two three`'],
+        ['a code span', 'one `two` three', '`one two three`'],
+        ['a coloured run', 'one {red}(two) three', '`one two three`'],
+    ])('wraps a selection holding %s as one code span', (_, source, expected) => {
+        const onChange = renderEditor(source);
+        const paragraph = document.querySelector<HTMLElement>('.content')!;
+        selectChars(paragraph, 0, paragraph.childNodes.length);
+        pressBacktick(paragraph);
+        const saved = onChange.mock.calls.at(-1)![0];
+        expect(saved).toBe(expected);
+        expect(window.getSelection()?.toString()).toBe('one two three');
+        // …and it reopens as the same single span.
+        expect(markdownToBlocks(saved)[0].html).toBe('<code>one two three</code>');
+    });
+
+    it('joins a code span the selection starts inside, and leaves no empty formatting', () => {
+        const onChange = renderEditor('`one` two **three**');
+        const paragraph = document.querySelector<HTMLElement>('.content')!;
+        const range = document.createRange();
+        range.setStart(paragraph.querySelector('code')!.firstChild!, 1);
+        range.setEnd(paragraph.querySelector('strong')!.firstChild!, 5);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        pressBacktick(paragraph);
+        expect(onChange.mock.calls.at(-1)![0]).toBe('`one two three`');
+        expect(window.getSelection()?.toString()).toBe('ne two three');
+    });
+
     it('types normally with a collapsed caret', () => {
         const onChange = renderEditor('say hello world');
         const paragraph = document.querySelector<HTMLElement>('.content')!;
