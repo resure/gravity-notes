@@ -17,6 +17,7 @@ import type {
 import {Button, Dialog, DropdownMenu} from '@gravity-ui/uikit';
 
 import {useHeldValue} from '../hooks/useHeldValue';
+import {useMenuAnchorKey} from '../hooks/useMenuAnchorKey';
 import {
     ChevronDown,
     ChevronRight,
@@ -145,6 +146,7 @@ export const FolderRail = forwardRef<FolderRailHandle, FolderRailProps>(function
         row: FolderRow;
         anchor: {getBoundingClientRect: () => DOMRect};
     } | null>(null);
+    const menuKey = useMenuAnchorKey(contextMenu?.anchor);
     const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
     const newFolderInputRef = useRef<HTMLInputElement>(null);
     const renameInputRef = useRef<HTMLInputElement>(null);
@@ -795,6 +797,7 @@ export const FolderRail = forwardRef<FolderRailHandle, FolderRailProps>(function
                 substitutes its default ⋯ switcher when renderSwitcher returns null/undefined, so return
                 a hidden element instead — otherwise that kebab leaks in as a stray bottom-left button. */}
             <DropdownMenu
+                key={menuKey}
                 open={contextMenu !== null}
                 onOpenToggle={(open: boolean) => {
                     if (!open) setContextMenu(null);

@@ -173,6 +173,27 @@ describe('FolderRail — keyboard', () => {
 });
 
 describe('FolderRail — folder actions', () => {
+    it('opens the ⋯ menu at its button after a right-click opened it at the cursor', async () => {
+        const user = userEvent.setup();
+        setup();
+        const button = screen.getByRole('button', {name: 'Work actions'});
+        vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(200, 40, 20, 20));
+        const position = async () => {
+            const popup = (await screen.findByRole('menuitem', {name: /Rename/})).closest(
+                '[data-floating-ui-placement]',
+            ) as HTMLElement;
+            return popup.style.transform;
+        };
+        fireEvent.contextMenu(screen.getByRole('treeitem', {name: /Personal/}), {
+            clientX: 90,
+            clientY: 500,
+        });
+        await position();
+        await user.keyboard('{Escape}');
+        await user.click(button);
+        await waitFor(async () => expect(await position()).toContain('translate(204px'));
+    });
+
     it('pins a folder from its menu', async () => {
         const user = userEvent.setup();
         const {props} = setup();
