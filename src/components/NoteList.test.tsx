@@ -714,6 +714,22 @@ describe('NoteList — right-click context menu', () => {
         expect(onReload).toHaveBeenCalledTimes(1);
     });
 
+    it('leaves a right-click on a file row, or its Reveal button, alone', () => {
+        setup({
+            files: [{id: 'report.pdf', name: 'report.pdf'}],
+            onReveal: vi.fn(),
+            onReload: vi.fn(),
+        });
+        for (const target of [
+            screen.getByText('report.pdf'),
+            screen.getByRole('button', {name: 'Reveal report.pdf in Finder'}),
+        ]) {
+            // `true`: nothing called preventDefault.
+            expect(fireEvent.contextMenu(target)).toBe(true);
+            expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+        }
+    });
+
     it('the empty-space menu also opens on an empty list, without Reload when not wired', async () => {
         setup({notes: []});
         fireEvent.contextMenu(screen.getByRole('listbox', {name: 'Notes'}));

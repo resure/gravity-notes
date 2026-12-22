@@ -63,6 +63,8 @@ Screenshot of the earlier interface; this branch uses the Sol design described a
 - **Nested folders, pins, sort modes, note icons**, and a recoverable **Trash**
 - **Other files stay visible** as muted, non-editable rows with full filenames and separate counts;
   reveal them in Finder on desktop
+- **Right-click the empty space in the note list** for **New** and **Reload** — Reload re-reads the
+  notes from storage; it doesn't reload the page
 - **Images**: paste, drop or `/image` into a note — stored as files in `Attachments/`, click to zoom. Any
   other file you drop is stored the same way and linked from the note (`⌘-click` reveals it)
 - **Plays nice with other tools**: external edits show up live in the desktop app (a folder

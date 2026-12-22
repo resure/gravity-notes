@@ -733,11 +733,11 @@ export const NoteList = forwardRef<NoteListHandle, NoteListProps>(function NoteL
         setMenu({note, anchor: {getBoundingClientRect: () => new DOMRect(x, y, 0, 0)}});
     }, []);
 
-    // Right-click on the list's empty space (anything in the viewport a note row didn't claim —
-    // rows preventDefault their own contextmenu): the list-level menu, replacing the webview's
-    // native one.
+    // Right-click on the list's empty space: the list-level menu, replacing the webview's native
+    // one. Note rows claim their own contextmenu; a file row has no menu, so it is left alone.
     const onContextMenuList = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
         if (event.defaultPrevented) return;
+        if ((event.target as Element).closest('.note-list__file')) return;
         event.preventDefault();
         const {clientX: x, clientY: y} = event;
         setMenu({note: null, anchor: {getBoundingClientRect: () => new DOMRect(x, y, 0, 0)}});
