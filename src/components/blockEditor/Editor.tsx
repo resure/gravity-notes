@@ -4845,7 +4845,11 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         onTableAddRow: addTableRow,
         onTableAddColumn: addTableColumn,
         onTableDeleteRow: deleteTableRow,
-        onTableMoveRow: moveTableRow,
+        // Focus follows the dropped row, so the toolbar's next action applies to it.
+        onTableMoveRow: (id, from, to, focusColumn) => {
+            if (moveTableRow(id, from, to))
+                focusReq.current = {id: tableCellId(id, to, focusColumn), pos: 'end'};
+        },
         onTableDeleteColumn: deleteTableColumn,
         onTableToggleHeaderRow: (id) =>
             updateTable(id, (table) => ({...table, headerRow: !table.headerRow})),

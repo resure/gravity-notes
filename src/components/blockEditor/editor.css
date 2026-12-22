@@ -1170,7 +1170,7 @@
     height: 20px;
     padding: 0;
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--r-xs);
     background: transparent;
     color: var(--n-text-light);
     opacity: 0;
@@ -1178,7 +1178,7 @@
     transform: translateY(-50%);
     /* A touch drag on the handle moves the row rather than scrolling the note. */
     touch-action: none;
-    transition: opacity 100ms ease;
+    transition: opacity var(--dur-1) var(--ease);
 }
 
 .gn-block-editor .table-row-handle::before {

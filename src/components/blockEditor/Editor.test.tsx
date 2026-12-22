@@ -2526,6 +2526,67 @@ describe('moving table rows', () => {
         expect(document.querySelector('.table-row_dragging')).toBeNull();
     });
 
+    function layOutRows() {
+        const rows = [...document.querySelectorAll<HTMLTableRowElement>('.simple-table tr')];
+        for (const [index, row] of rows.entries()) {
+            vi.spyOn(row, 'getBoundingClientRect').mockImplementation(
+                () => new DOMRect(0, index * 40, 300, 40),
+            );
+        }
+        return rows.map((row) => row.querySelector<HTMLElement>('.table-row-handle')!);
+    }
+
+    it('Delete row after a drag deletes the row that was dragged', () => {
+        const onChange = renderEditor(TABLE);
+        const handles = layOutRows();
+        act(() => cellWith('1').focus());
+        fireEvent.pointerDown(handles[1], {button: 0, pointerId: 1});
+        fireEvent.pointerMove(handles[1], {pointerId: 1, clientY: 130});
+        fireEvent.pointerUp(handles[1], {pointerId: 1, clientY: 130});
+        expect(document.activeElement?.textContent).toBe('1');
+
+        fireEvent.click(screen.getByRole('button', {name: 'Delete row'}));
+        expect(onChange.mock.calls.at(-1)![0]).toBe(
+            '| h1 | h2 |\n| --- | --- |\n| two | 2 |\n| three | 3 |',
+        );
+    });
+
+    it('does not move rows under an open IME composition', () => {
+        const onChange = renderEditor(TABLE);
+        const handles = layOutRows();
+        const cell = cellWith('one');
+        act(() => cell.focus());
+        fireEvent.compositionStart(cell);
+        cell.textContent = 'one漢';
+        fireEvent.pointerDown(handles[1], {button: 0, pointerId: 1});
+        fireEvent.pointerMove(handles[1], {pointerId: 1, clientY: 130});
+        fireEvent.pointerUp(handles[1], {pointerId: 1, clientY: 130});
+        fireEvent.compositionEnd(cell);
+        expect(onChange.mock.calls.at(-1)![0]).toBe(TABLE.replace('one', 'one漢'));
+
+        // Dragging works again once the composition has ended.
+        fireEvent.pointerDown(handles[1], {button: 0, pointerId: 1});
+        fireEvent.pointerMove(handles[1], {pointerId: 1, clientY: 90});
+        fireEvent.pointerUp(handles[1], {pointerId: 1, clientY: 90});
+        expect(onChange.mock.calls.at(-1)![0]).toContain('| two | 2 |\n| one漢 | 1 |');
+    });
+
+    it('ignores a second pointer while a row is being dragged', () => {
+        const onChange = renderEditor(TABLE);
+        const handles = layOutRows();
+        fireEvent.pointerDown(handles[1], {button: 0, pointerId: 1});
+        fireEvent.pointerDown(handles[2], {button: 0, pointerId: 2});
+        fireEvent.pointerMove(handles[2], {pointerId: 2, clientY: 50});
+        fireEvent.pointerCancel(handles[2], {pointerId: 2});
+        fireEvent.pointerMove(handles[1], {pointerId: 1, clientY: 130});
+        fireEvent.pointerUp(handles[2], {pointerId: 2, clientY: 50});
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.pointerUp(handles[1], {pointerId: 1, clientY: 130});
+        expect(onChange.mock.calls.at(-1)![0]).toBe(
+            '| h1 | h2 |\n| --- | --- |\n| two | 2 |\n| three | 3 |\n| one | 1 |',
+        );
+    });
+
     it('a drag released above the header lands on the first body row at most', () => {
         const onChange = renderEditor(TABLE);
         const rows = [...document.querySelectorAll<HTMLTableRowElement>('.simple-table tr')];

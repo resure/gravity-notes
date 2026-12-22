@@ -65,7 +65,7 @@ export interface BlockHandlers {
     onTableAddRow: (blockId: string) => void;
     onTableAddColumn: (blockId: string) => void;
     onTableDeleteRow: (blockId: string, row: number) => void;
-    onTableMoveRow: (blockId: string, from: number, to: number) => void;
+    onTableMoveRow: (blockId: string, from: number, to: number, focusColumn: number) => void;
     onTableDeleteColumn: (blockId: string, column: number) => void;
     onTableToggleHeaderRow: (blockId: string) => void;
     onTableToggleHeaderColumn: (blockId: string) => void;
