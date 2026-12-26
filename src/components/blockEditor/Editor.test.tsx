@@ -2536,15 +2536,46 @@ describe('moving table rows', () => {
         expect(document.querySelector('.table-row_dragging')).toBeNull();
     });
 
-    function layOutRows() {
+    function layOutRows(scrollTop = () => 0) {
         const rows = [...document.querySelectorAll<HTMLTableRowElement>('.simple-table tr')];
         for (const [index, row] of rows.entries()) {
             vi.spyOn(row, 'getBoundingClientRect').mockImplementation(
-                () => new DOMRect(0, index * 40, 300, 40),
+                () => new DOMRect(0, index * 40 - scrollTop(), 300, 40),
             );
         }
         return rows.map((row) => row.querySelector<HTMLElement>('.table-row-handle')!);
     }
+
+    it('tracks the drop indicator during scrolling and measures again on release', () => {
+        const onChange = renderEditor(TABLE);
+        let top = 0;
+        const handle = layOutRows(() => top)[1];
+        fireEvent.pointerDown(handle, {button: 0, pointerId: 1, clientY: 50});
+        fireEvent.pointerMove(handle, {pointerId: 1, clientY: 55});
+        top = 40;
+        fireEvent.scroll(window);
+        expect(cellWith('two').closest('tr')).toHaveClass('table-row_drop-after');
+        top = 80;
+        fireEvent.pointerUp(handle, {pointerId: 1, clientY: 55});
+        expect(onChange.mock.calls.at(-1)?.[0]).toBe(
+            '| h1 | h2 |\n| --- | --- |\n| two | 2 |\n| three | 3 |\n| one | 1 |',
+        );
+    });
+
+    it('cancels a drag when a keyboard reorder changes the source row', () => {
+        const onChange = renderEditor(TABLE);
+        const handle = layOutRows()[1];
+        const cell = cellWith('one');
+        act(() => cell.focus());
+        fireEvent.pointerDown(handle, {button: 0, pointerId: 1});
+        press(cell, 'ArrowDown');
+        expect(document.querySelector('.table-row_dragging')).toBeNull();
+        fireEvent.pointerMove(handle, {pointerId: 1, clientY: 130});
+        fireEvent.pointerUp(handle, {pointerId: 1, clientY: 130});
+        expect(onChange.mock.calls.at(-1)?.[0]).toBe(
+            '| h1 | h2 |\n| --- | --- |\n| two | 2 |\n| one | 1 |\n| three | 3 |',
+        );
+    });
 
     it('Delete row after a drag deletes the row that was dragged', () => {
         const onChange = renderEditor(TABLE);

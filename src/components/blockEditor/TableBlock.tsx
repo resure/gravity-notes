@@ -120,6 +120,19 @@ function TableCell({
     );
 }
 
+function rowUnder(body: HTMLTableSectionElement | null, firstMovable: number, y: number) {
+    if (!body) return firstMovable;
+    const rows = body.rows;
+    let low = firstMovable;
+    let high = rows.length - 1;
+    while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (y >= rows[middle].getBoundingClientRect().top) low = middle;
+        else high = middle - 1;
+    }
+    return low;
+}
+
 export default function TableBlock(props: TableBlockProps) {
     const {block} = props;
     const table = block.table;
@@ -134,29 +147,29 @@ export default function TableBlock(props: TableBlockProps) {
     } | null>(null);
     const composingCell = useRef<HTMLElement | null>(null);
     const bodyRef = useRef<HTMLTableSectionElement>(null);
+    const pointerY = useRef(0);
+    const firstMovable = table?.headerRow ? 1 : 0;
+
+    useLayoutEffect(() => {
+        setRowDrag(null);
+    }, [table]);
+
+    useLayoutEffect(() => {
+        if (!rowDrag) return undefined;
+        const onScroll = () => {
+            const over = rowUnder(bodyRef.current, firstMovable, pointerY.current);
+            if (over !== rowDrag.over) setRowDrag((drag) => drag && {...drag, over});
+        };
+        window.addEventListener('scroll', onScroll, true);
+        return () => window.removeEventListener('scroll', onScroll, true);
+    }, [rowDrag, firstMovable]);
+
     if (!table) return null;
 
     const rows = table.cells.length;
     const columns = Math.max(1, widestRow(table.cells));
     const preventBlur = (event: React.MouseEvent) => event.preventDefault();
-    // A header row is the line above the separator in the file, so it stays where it is.
-    const firstMovable = table.headerRow ? 1 : 0;
     const canMoveRows = rows - firstMovable > 1;
-
-    /** The movable row under the pointer: the last one whose top edge is above it. */
-    const rowUnder = (y: number): number => {
-        const trs = bodyRef.current?.rows;
-        if (!trs) return firstMovable;
-        // Row tops are in order, so a binary search measures only a few rows per pointer move.
-        let low = firstMovable;
-        let high = trs.length - 1;
-        while (low < high) {
-            const middle = Math.ceil((low + high) / 2);
-            if (y >= trs[middle].getBoundingClientRect().top) low = middle;
-            else high = middle - 1;
-        }
-        return low;
-    };
 
     // An open composition commits to its cell by row index, so moving rows under it would write
     // the text into another row. (`isConnected`: a removed cell never reports its end.)
@@ -181,6 +194,7 @@ export default function TableBlock(props: TableBlockProps) {
                 if (rowDrag && rowDrag.pointerId !== event.pointerId && rowDrag.handle.isConnected)
                     return;
                 event.currentTarget.setPointerCapture?.(event.pointerId);
+                pointerY.current = event.clientY;
                 setRowDrag({
                     from: row,
                     over: row,
@@ -190,14 +204,16 @@ export default function TableBlock(props: TableBlockProps) {
             }}
             onPointerMove={(event) => {
                 if (rowDrag?.pointerId !== event.pointerId) return;
-                const over = rowUnder(event.clientY);
-                if (over !== rowDrag.over) setRowDrag({...rowDrag, over});
+                pointerY.current = event.clientY;
+                const over = rowUnder(bodyRef.current, firstMovable, event.clientY);
+                if (over !== rowDrag.over) setRowDrag((drag) => drag && {...drag, over});
             }}
             onPointerUp={(event) => {
                 if (rowDrag?.pointerId !== event.pointerId) return;
-                if (rowDrag.over !== rowDrag.from && !isComposing()) {
+                const over = rowUnder(bodyRef.current, firstMovable, event.clientY);
+                if (over !== rowDrag.from && !isComposing()) {
                     const column = Math.min(focusedCell.column, columns - 1);
-                    props.onMoveRow(block.id, rowDrag.from, rowDrag.over, column);
+                    props.onMoveRow(block.id, rowDrag.from, over, column);
                 }
                 setRowDrag(null);
             }}
