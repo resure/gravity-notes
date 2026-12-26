@@ -29,26 +29,32 @@ build, or a "this looks wrong" after actually trying the app, leaves only throwa
    (`~/.cargo/bin/cargo --version` ≥ 1.88 — the Homebrew rust 1.87 is too old; see the
    `rust-toolchain-tauri` memory). The build script prepends `~/.cargo/bin` to PATH itself, so a
    Homebrew cargo sitting first on PATH no longer breaks the build.
-3. **Signing credentials** — follow `~/rt/vault/README.md` (Shell env). `rt-env sync`
-   generates `~/.config/rt/env.sh` with mode 600. Shared interactive shell startup loads it, but
-   non-interactive build commands must source it explicitly **in the same invocation** as the
-   preflight or build. `~/.localrc` is a legacy migration source, not the release credential source.
-   If the generated file is missing or stale, use `rt-env sync` according to the rt documentation;
-   stop if credentials remain unavailable. Do not edit the vault or copy secrets into the project.
+3. **Signing credentials** — follow `~/rt/vault/README.md` (Command-scoped credentials).
+   Run preflight and builds through `rt-env run signing -- ...`, which supplies the signing
+   profile from 1Password to that command only. `rt-env sync` / `env.sh` no longer provide signing
+   credentials. `rt-env keys` lists variable names without resolving 1Password secrets.
+   Stop if credentials remain unavailable; do not edit the vault or copy secrets into the project.
 
-   `rt-env keys` lists names but decrypts the vault and may require an interactive passphrase.
-   When the generated env file already exists, use the presence checks below without re-decrypting
-   the vault. Never print the generated env file, key contents, tokens, or
-   variable values; do not enable shell tracing around credentials. Required variables are
+   For missing key files, consult `~/rt/vault/README.md#signing-file-recovery` before asking for
+   another Mac: the Apple API key and original updater key pair have 1Password attachment backups.
+   Restore to the existing profile paths without overwriting differing keys or changing shared
+   path fields. Verify the updater private key matches the public key trusted by existing releases
+   and `src-tauri/tauri.conf.json`; do not generate a replacement as a setup shortcut. The Developer
+   ID certificate and private key are separate and still require recovery if absent.
+
+   Never print key contents, tokens, or variable values; do not enable shell tracing around
+   credentials. Required variables are
    `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY` (or `APPLE_API_KEY_ID`), a readable
    `APPLE_API_KEY_PATH`, and `TAURI_SIGNING_PRIVATE_KEY` (a path or key content accepted by Tauri).
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` may be empty for a passwordless updater key.
 
    ```bash
-   test -r "$HOME/.config/rt/env.sh" || { echo "MISSING/unreadable: rt env"; exit 1; }
-   source "$HOME/.config/rt/env.sh"
-   python3 - <<'PYTHON'
+   rt-env run signing -- python3 - <<'PYTHON'
+   import base64
+   import binascii
    import os
+   import re
+   import subprocess
    import sys
 
    missing = [name for name in (
@@ -59,13 +65,40 @@ build, or a "this looks wrong" after actually trying the app, leaves only throwa
    key_path = os.environ.get("APPLE_API_KEY_PATH", "")
    if not os.path.isfile(key_path) or not os.access(key_path, os.R_OK):
        missing.append("APPLE_API_KEY_PATH (missing/unreadable)")
+   updater_key = os.environ.get("TAURI_SIGNING_PRIVATE_KEY", "")
+   if updater_key and not (os.path.isfile(updater_key) and os.access(updater_key, os.R_OK)):
+       try:
+           inline_key = base64.b64decode(updater_key, validate=True)
+           if not inline_key.startswith(b"untrusted comment:"):
+               raise ValueError
+       except (ValueError, binascii.Error):
+           missing.append("TAURI_SIGNING_PRIVATE_KEY (unreadable file or invalid inline key)")
+   identities = subprocess.run(
+       ["security", "find-identity", "-v", "-p", "codesigning"],
+       capture_output=True, text=True,
+   )
+   identity = os.environ.get("APPLE_SIGNING_IDENTITY", "")
+   available = re.findall(r'([0-9A-Fa-f]{40}) "([^"]+)"', identities.stdout)
+   if identities.returncode or not any(
+       name.startswith("Developer ID Application:") and identity in (fingerprint, name)
+       for fingerprint, name in available
+   ):
+       missing.append("APPLE_SIGNING_IDENTITY (valid Developer ID identity unavailable in keychain)")
    for name in missing:
        print("MISSING:", name)
+   if not missing:
+       print("Signing credentials and Developer ID identity are available.")
    sys.exit(bool(missing))
    PYTHON
    ```
 
-4. **GitHub CLI.** `gh auth status` is logged in.
+   Sandbox system-service or keychain-access errors are inconclusive. Retry the affected check
+   through the normal sandbox escalation mechanism before diagnosing missing credentials; this
+   also applies to the artifact verification commands in Step 3.
+
+4. **GitHub CLI.** `gh auth status` is logged in. On RT Macs configured with the 1Password
+   GitHub plugin, run noninteractive commands as `op plugin run -- gh ...` in a login shell,
+   through the normal sandbox escalation mechanism. Apply this to the GitHub commands below too.
 5. **Green tree.** Run `npm run typecheck`, `npm test`, and `npm run lint`. Do not
    release a red tree.
 
@@ -112,11 +145,10 @@ lockstep (leave them **uncommitted** for now). Capture `$NEW` — every later st
 
 ## Step 3 — Build, sign, notarize (the slow step)
 
-**Load the rt-generated environment in the build invocation**; a previous tool call does not
-persist its environment into the next one:
+**Load command-scoped signing credentials in the build invocation**:
 
 ```bash
-source "$HOME/.config/rt/env.sh" && ./scripts/build-mac-release.sh
+rt-env run signing -- ./scripts/build-mac-release.sh
 ```
 
 Use the default `src-tauri/target` location: the release script and its DMG helpers resolve bundle
@@ -129,17 +161,23 @@ manifest) in `bundle/macos/` — the script renames the tarball to the space-fre
 `latest.json` from its `.sig`. Notarization waits on Apple, so this takes minutes. If it fails,
 **STOP** and report — discard the uncommitted version edits with
 `git checkout -- package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml` if abandoning.
-Then verify **both** Gatekeeper artifacts pass offline:
+Then verify **both** signatures, stapled notarization tickets, and Gatekeeper assessments:
 
 ```bash
 APP="src-tauri/target/release/bundle/macos/Gravity Notes.app"
 DMG="src-tauri/target/release/bundle/dmg/Gravity_Notes_${NEW}_aarch64.dmg"
 TARBALL="src-tauri/target/release/bundle/macos/Gravity_Notes_${NEW}_aarch64.app.tar.gz"
 LATEST="src-tauri/target/release/bundle/macos/latest.json"
+codesign --verify --deep --strict --verbose=4 "$APP"
+codesign --verify --strict --verbose=4 "$DMG"
 xcrun stapler validate "$APP"
 xcrun stapler validate "$DMG"
-spctl -a -vvv "$APP"                 # → "accepted", source=Notarized Developer ID
+spctl -a -t execute -vvv "$APP"
+spctl -a -t open --context context:primary-signature -vvv "$DMG"
 ```
+
+Both `spctl` checks must report `accepted`, with `source=Notarized Developer ID`.
+Do not remove quarantine or disable Gatekeeper to make verification pass.
 
 (`build-mac-release.sh` renames the DMG to the space-free `Gravity_Notes_…` form, so
 the file has no spaces; the `.app` path still does, so keep both quoted. `aarch64` =

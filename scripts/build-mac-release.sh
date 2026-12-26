@@ -6,8 +6,7 @@
 # notarizes + staples the DMG container so every artifact passes Gatekeeper
 # offline, with no warning.
 #
-# Credentials come from the environment (set these outside the repo, e.g. in
-# your shell profile) — nothing secret lives in this file:
+# Credentials come from RT's command-scoped 1Password signing profile:
 #
 #   APPLE_SIGNING_IDENTITY     "Developer ID Application: Your Name (TEAMID)"
 #   APPLE_API_KEY              App Store Connect API Key ID (the AuthKey_<ID>.p8 ID); APPLE_API_KEY_ID
@@ -17,7 +16,7 @@
 #   TAURI_SIGNING_PRIVATE_KEY  path to (or content of) the updater's Ed25519 private key — signs the
 #                              auto-update bundle; pubkey lives in tauri.conf.json (passwordless key)
 #
-# Usage:  ./scripts/build-mac-release.sh
+# Usage:  rt-env run signing -- ./scripts/build-mac-release.sh
 # Output: src-tauri/target/release/bundle/{macos,dmg}/ — .dmg + .app.tar.gz + latest.json
 
 set -euo pipefail
@@ -42,7 +41,7 @@ for var in APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P
 done
 if (( ${#missing[@]} )); then
   echo "error: missing required env var(s): ${missing[*]}" >&2
-  echo "       set them in your shell profile (kept outside the repo)." >&2
+  echo "       run: rt-env run signing -- ./scripts/build-mac-release.sh" >&2
   exit 1
 fi
 if [[ ! -r "$APPLE_API_KEY_PATH" ]]; then
