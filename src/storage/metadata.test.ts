@@ -420,6 +420,17 @@ describe('orderNotes', () => {
         expect(orderNotes(notes, meta).map((n) => n.id)).toEqual(['C.md', 'A.md', 'B.md']);
     });
 
+    it.each(['updated', 'created', 'title', 'title-desc'] as const)(
+        'orders ties the same way whatever order the store listed them in (%s)',
+        (sort) => {
+            const tied = ['x/Same.md', 'y/Same.md', 'z/Same.md'].map((id) => note(id, 'Same', 100));
+            const meta = {...DEFAULT_METADATA, sort, pinned: ['z/Same.md']};
+            const expected = ['z/Same.md', 'x/Same.md', 'y/Same.md'];
+            expect(orderNotes(tied, meta).map((n) => n.id)).toEqual(expected);
+            expect(orderNotes([...tied].reverse(), meta).map((n) => n.id)).toEqual(expected);
+        },
+    );
+
     it('does not mutate the input array', () => {
         const input = [...notes];
         orderNotes(input, {...DEFAULT_METADATA, sort: 'title'});

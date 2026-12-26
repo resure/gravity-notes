@@ -314,7 +314,10 @@ export function reconcile(
 /** Pure ordering: pinned notes first, each group sorted by the active sort. Does not mutate input. */
 export function orderNotes(notes: NoteMeta[], meta: NotesMetadata): NoteMeta[] {
     const pinnedSet = new Set(meta.pinned);
-    const compare = comparatorFor(meta.sort, meta.created);
+    const bySort = comparatorFor(meta.sort, meta.created);
+    // Files copied or synced together often share a timestamp, and the backends list a folder in no
+    // fixed order, so ties need an order of their own or those rows swap places on every refresh.
+    const compare = (a: NoteMeta, b: NoteMeta) => bySort(a, b) || a.id.localeCompare(b.id);
     const pinned = notes.filter((n) => pinnedSet.has(n.id)).sort(compare);
     const rest = notes.filter((n) => !pinnedSet.has(n.id)).sort(compare);
     return [...pinned, ...rest];
