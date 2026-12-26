@@ -520,6 +520,51 @@ export function isEmptyHtml(html: string): boolean {
     );
 }
 
+/** Remove the empty element(s) that splitting formatting at a range boundary leaves beside it. */
+function dropEmptyEdge(node: Node | null, edge: 'firstChild' | 'lastChild'): void {
+    let current = node;
+    while (current instanceof HTMLElement) {
+        if (!current.textContent && !current.querySelector('br, img')) {
+            if (current.tagName !== 'BR') current.remove();
+            return;
+        }
+        current = current[edge];
+    }
+}
+
+/**
+ * Replace a range with ONE code span of its visible text. Code holds no markup of its own on disk,
+ * so formatting or another code span kept inside it would come back as literal `**` or backticks.
+ * Returns the span's text node and where the wrapped text sits in it.
+ */
+function wrapRangeInCode(range: Range): [text: Node, start: number, end: number] {
+    const fragment = range.extractContents();
+    fragment.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    const code = document.createElement('code');
+    const wrapped = fragment.textContent ?? '';
+    code.textContent = wrapped;
+    range.insertNode(code);
+
+    code.parentNode?.normalize();
+    dropEmptyEdge(code.previousSibling, 'lastChild');
+    dropEmptyEdge(code.nextSibling, 'firstChild');
+    // Two code spans side by side do not read back as two, so join what is left of a split one.
+    const before = code.previousSibling;
+    const after = code.nextSibling;
+    let start = 0;
+    if (before instanceof HTMLElement && before.tagName === 'CODE') {
+        start = before.textContent?.length ?? 0;
+        code.prepend(before.textContent ?? '');
+        before.remove();
+    }
+    if (after instanceof HTMLElement && after.tagName === 'CODE') {
+        code.append(after.textContent ?? '');
+        after.remove();
+    }
+    code.normalize();
+    return [code.firstChild ?? code, start, start + wrapped.length];
+}
+
 /** Wrap or unwrap the current selection in an inline <code> element. */
 export function toggleInlineCode(): void {
     const sel = window.getSelection();
@@ -543,18 +588,29 @@ export function toggleInlineCode(): void {
             sel.addRange(r);
         }
     } else {
-        const code = document.createElement('code');
-        try {
-            range.surroundContents(code);
-        } catch {
-            code.appendChild(range.extractContents());
-            range.insertNode(code);
-        }
+        const [text, start, end] = wrapRangeInCode(range);
         const r = document.createRange();
-        r.selectNodeContents(code);
+        r.setStart(text, start);
+        r.setEnd(text, end);
         sel.removeAllRanges();
         sel.addRange(r);
     }
+}
+
+/**
+ * Backtick typed over a selection: wrap it in inline code instead of replacing it. Returns false —
+ * leaving the key to type as usual — when there is no selection inside `el`, or it already sits
+ * in inline code (there the backtick replaces the text like any other character).
+ */
+export function wrapSelectionInCode(el: HTMLElement): boolean {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
+    const container = sel.getRangeAt(0).commonAncestorContainer;
+    if (!el.contains(container)) return false;
+    const containerEl = container instanceof Element ? container : container.parentElement;
+    if (containerEl?.closest('code')) return false;
+    toggleInlineCode();
+    return true;
 }
 
 export function tryInlineMarkdown(el: HTMLElement): boolean {

@@ -1273,6 +1273,16 @@ describe('clipboard: Markdown out, plain text in', () => {
         expect(onChange.mock.calls.at(-1)![0]).toContain('Summal text');
     });
 
+    it('a backtick over a selection crossing blocks is not turned into inline code', () => {
+        renderEditor('first paragraph\n\nsecond paragraph');
+        const contents = document.querySelectorAll<HTMLElement>('.content');
+        selectAcross(contents[0], contents[1]);
+        act(() => {
+            fireEvent.keyDown(contents[0], {key: '`'});
+        });
+        expect(document.querySelector('.content code')).toBeNull();
+    });
+
     it('leaves formatting chords alone over a selection crossing blocks', () => {
         const onChange = vi.fn();
         renderEditor('first paragraph\n\nsecond paragraph', onChange);
@@ -2736,5 +2746,99 @@ describe('a click beside the text', () => {
             });
         });
         expect(document.activeElement).toBe(contents[1]);
+    });
+});
+
+describe('BlockEditor — backtick wraps a selection in inline code', () => {
+    function selectChars(node: Node, start: number, end: number) {
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+    }
+
+    function pressBacktick(el: HTMLElement) {
+        const event = createEvent.keyDown(el, {key: '`'});
+        act(() => {
+            fireEvent(el, event);
+        });
+        return event;
+    }
+
+    it('wraps the selected text instead of replacing it', () => {
+        const onChange = renderEditor('say hello world');
+        const paragraph = document.querySelector<HTMLElement>('.content')!;
+        selectChars(paragraph.firstChild!, 4, 9);
+        const event = pressBacktick(paragraph);
+        expect(event.defaultPrevented).toBe(true);
+        expect(onChange.mock.calls.at(-1)![0]).toBe('say `hello` world');
+        // The wrapped text stays selected, as after ⌘E.
+        expect(window.getSelection()?.toString()).toBe('hello');
+    });
+
+    it.each([
+        ['formatting', 'one **two** three', '`one two three`'],
+        ['a code span', 'one `two` three', '`one two three`'],
+        ['a coloured run', 'one {red}(two) three', '`one two three`'],
+    ])('wraps a selection holding %s as one code span', (_, source, expected) => {
+        const onChange = renderEditor(source);
+        const paragraph = document.querySelector<HTMLElement>('.content')!;
+        selectChars(paragraph, 0, paragraph.childNodes.length);
+        pressBacktick(paragraph);
+        const saved = onChange.mock.calls.at(-1)![0];
+        expect(saved).toBe(expected);
+        expect(window.getSelection()?.toString()).toBe('one two three');
+        // …and it reopens as the same single span.
+        expect(markdownToBlocks(saved)[0].html).toBe('<code>one two three</code>');
+    });
+
+    it('joins a code span the selection starts inside, and leaves no empty formatting', () => {
+        const onChange = renderEditor('`one` two **three**');
+        const paragraph = document.querySelector<HTMLElement>('.content')!;
+        const range = document.createRange();
+        range.setStart(paragraph.querySelector('code')!.firstChild!, 1);
+        range.setEnd(paragraph.querySelector('strong')!.firstChild!, 5);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        pressBacktick(paragraph);
+        expect(onChange.mock.calls.at(-1)![0]).toBe('`one two three`');
+        expect(window.getSelection()?.toString()).toBe('ne two three');
+    });
+
+    it('types normally with a collapsed caret', () => {
+        const onChange = renderEditor('say hello world');
+        const paragraph = document.querySelector<HTMLElement>('.content')!;
+        selectChars(paragraph.firstChild!, 4, 4);
+        expect(pressBacktick(paragraph).defaultPrevented).toBe(false);
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('leaves a selection already inside inline code to be replaced', () => {
+        const onChange = renderEditor('say `hello` world');
+        const paragraph = document.querySelector<HTMLElement>('.content')!;
+        selectChars(paragraph.querySelector('code')!.firstChild!, 1, 4);
+        expect(pressBacktick(paragraph).defaultPrevented).toBe(false);
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('leaves code blocks alone', () => {
+        const onChange = renderEditor('```\nlet x = 1\n```');
+        const code = document.querySelector<HTMLElement>('.content')!;
+        const text = document.createTreeWalker(code, NodeFilter.SHOW_TEXT).nextNode()!;
+        selectChars(text, 0, 3);
+        expect(pressBacktick(code).defaultPrevented).toBe(false);
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('wraps a selection in a table cell', () => {
+        const onChange = renderEditor('| a | b |\n| --- | --- |\n| one two | x |');
+        const cell = [...document.querySelectorAll<HTMLElement>('[contenteditable]')].find(
+            (el) => el.textContent === 'one two',
+        )!;
+        selectChars(cell.firstChild!, 4, 7);
+        expect(pressBacktick(cell).defaultPrevented).toBe(true);
+        expect(onChange.mock.calls.at(-1)![0]).toContain('| one `two` | x |');
     });
 });

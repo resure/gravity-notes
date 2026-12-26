@@ -6,7 +6,7 @@ import {markdown, markdownKeymap, markdownLanguage} from '@codemirror/lang-markd
 import {HighlightStyle, bracketMatching, syntaxHighlighting} from '@codemirror/language';
 import {languages} from '@codemirror/language-data';
 import {highlightSelectionMatches, search, searchKeymap} from '@codemirror/search';
-import {Compartment, EditorState} from '@codemirror/state';
+import {Compartment, EditorSelection, EditorState} from '@codemirror/state';
 import {
     Decoration,
     type DecorationSet,
@@ -20,6 +20,7 @@ import {
 } from '@codemirror/view';
 import {tags} from '@lezer/highlight';
 
+import {codeSpanDelimiters} from '../markdown';
 import {GLOBAL_CHORDS, normalizeChord} from '../shortcuts';
 
 import type {SourceHandle, SourceSurfaceProps} from './SourceSurface';
@@ -36,6 +37,35 @@ function withoutAppChords(bindings: readonly KeyBinding[]): KeyBinding[] {
         return !GLOBAL_CHORDS.has(normalizeChord(keys));
     });
 }
+
+// A backtick typed over a selection wraps it in inline code instead of replacing it — the block
+// editor does the same. (Not via closeBrackets: that would also pair a bare backtick.)
+const wrapSelectionInCode = EditorView.inputHandler.of((view, _from, _to, text) => {
+    const {state} = view;
+    if (text !== '`' || state.selection.ranges.every((range) => range.empty)) return false;
+    view.dispatch(
+        state.changeByRange((range) => {
+            // An empty cursor among the selections just types its backtick.
+            if (range.empty) {
+                return {
+                    changes: {from: range.from, insert: text},
+                    range: EditorSelection.cursor(range.from + text.length),
+                };
+            }
+            const {fence, padding} = codeSpanDelimiters(state.sliceDoc(range.from, range.to));
+            const open = fence + padding;
+            return {
+                changes: [
+                    {from: range.from, insert: open},
+                    {from: range.to, insert: padding + fence},
+                ],
+                range: EditorSelection.range(range.anchor + open.length, range.head + open.length),
+            };
+        }),
+        {userEvent: 'input.type', scrollIntoView: true},
+    );
+    return true;
+});
 
 const markdownStyle = HighlightStyle.define([
     {tag: tags.heading, fontWeight: '700', color: 'var(--text-1)'},
@@ -184,6 +214,7 @@ const SourceEditor = forwardRef<SourceHandle, SourceSurfaceProps>(function Sourc
                               markdown({base: markdownLanguage, codeLanguages: languages}),
                               syntaxHighlighting(markdownStyle),
                               wikiLinks,
+                              wrapSelectionInCode,
                           ]),
                     theme(plainText),
                     EditorView.contentAttributes.of({

@@ -91,6 +91,7 @@ import {
     textOffsetOf,
     toggleInlineCode,
     tryInlineMarkdown,
+    wrapSelectionInCode,
 } from './caret';
 import {
     MAX_BLOCK_DEPTH,
@@ -2202,6 +2203,13 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             }
         }
 
+        // A backtick over a selection wraps it in inline code, as in a text block.
+        if (e.key === '`' && !mod && !e.altKey && wrapSelectionInCode(element)) {
+            e.preventDefault();
+            updateTableCell(blockId, row, column, element.innerHTML);
+            return;
+        }
+
         if (e.key === 'Enter' && !mod) {
             // A cell is one line in a pipe table, so Enter moves down, as in a spreadsheet,
             // rather than letting the browser insert a break the file would flatten.
@@ -2704,6 +2712,15 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
                     el.blur();
                     setSelectedIds(new Set(blocksRef.current.map((b) => b.id)));
                 }
+                return;
+            }
+        }
+
+        // A backtick over a selection wraps it in inline code rather than replacing it.
+        if (e.key === '`' && !mod && !e.altKey && block.type !== 'code') {
+            if (!selectionCrossesBlocks() && wrapSelectionInCode(el)) {
+                e.preventDefault();
+                commitHtml(id, el);
                 return;
             }
         }

@@ -131,6 +131,18 @@ export function longestRunOf(text: string, char: string): number {
     return longest;
 }
 
+/**
+ * The delimiters of a code span holding `body`: a fence longer than any backtick run inside it, and
+ * padding where the content would otherwise touch the fence or lose its own spaces to the reader.
+ */
+export function codeSpanDelimiters(body: string): {fence: string; padding: '' | ' '} {
+    const padded =
+        body.startsWith('`') ||
+        body.endsWith('`') ||
+        (body.startsWith(' ') && body.endsWith(' ') && body.trim() !== '');
+    return {fence: '`'.repeat(longestRunOf(body, '`') + 1), padding: padded ? ' ' : ''};
+}
+
 interface Tag {
     name: string;
     closing: boolean;
@@ -202,8 +214,8 @@ export function inlineHtmlToMarkdown(html: string): string {
     let codeDepth = 0;
     // The delimiter the open <code> chose, held so the matching close can repeat it.
     let codeFence = '`';
-    // Whether the open span was padded, so its close is padded to match.
-    let codePadded = false;
+    // The open span's padding, repeated by its close.
+    let codePadding = '';
     // `start` is where this anchor's content begins in `out`, so an autolink whose label has been
     // EDITED can rewind and re-emit itself in the `[label](href)` form (see the closing tag below).
     const openLinks: {
@@ -283,9 +295,9 @@ export function inlineHtmlToMarkdown(html: string): string {
         if (tag.name === 'code') {
             if (tag.closing) {
                 codeDepth = Math.max(0, codeDepth - 1);
-                out += `${codePadded ? ' ' : ''}${codeFence}`;
+                out += codePadding + codeFence;
                 codeFence = '`';
-                codePadded = false;
+                codePadding = '';
                 continue;
             }
             // Size the fence to the content BEFORE opening it: a span holding a backtick needs a
@@ -295,17 +307,9 @@ export function inlineHtmlToMarkdown(html: string): string {
             // Markdown or shell quoting hits immediately.
             const close = html.toLowerCase().indexOf('</code>', index);
             const body = decodeEntities(html.slice(index, close === -1 ? html.length : close));
-            codeFence = '`'.repeat(longestRunOf(body, '`') + 1);
+            ({fence: codeFence, padding: codePadding} = codeSpanDelimiters(body));
             codeDepth += 1;
-            out += codeFence;
-            // A span that opens or ends with a backtick needs padding on BOTH ends, which the reader
-            // strips as a pair; so does one that opens and ends with a space, or the reader would
-            // strip that space as padding.
-            codePadded =
-                body.startsWith('`') ||
-                body.endsWith('`') ||
-                (body.startsWith(' ') && body.endsWith(' ') && body.trim() !== '');
-            if (codePadded) out += ' ';
+            out += codeFence + codePadding;
             continue;
         }
         if (tag.name === 'u') {
