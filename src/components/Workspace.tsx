@@ -1251,6 +1251,15 @@ export function Workspace({
         [notes, nav, selectedFolder, revealNote, newFileSettings],
     );
 
+    // Manual full re-sync — the orb menu's "Reload notes" and the note list's empty-space menu.
+    const handleReload = useCallback(() => {
+        // reload(), not refresh(): the conflict check must run first, or an
+        // externally-deleted open note reloads with no banner (see useNotes).
+        notes.reload().catch((err: unknown) => {
+            onError(err instanceof Error ? err.message : 'Failed to reload notes');
+        });
+    }, [notes, onError]);
+
     // Duplicate a note: copy it (shared attachments), then select the copy with its title armed for
     // focus, so the user can immediately rename it.
     const handleDuplicate = useCallback(
@@ -1654,13 +1663,7 @@ export function Workspace({
                     onExport={handleExport}
                     onImport={handleImportClick}
                     onManageAttachments={handleManageAttachments}
-                    onReload={() => {
-                        // reload(), not refresh(): the conflict check must run first, or an
-                        // externally-deleted open note reloads with no banner (see useNotes).
-                        notes.reload().catch((err: unknown) => {
-                            onError(err instanceof Error ? err.message : 'Failed to reload notes');
-                        });
-                    }}
+                    onReload={handleReload}
                     onOpenTrash={() => setTrashOpen(true)}
                     trashCount={notes.trashCount}
                     onOpenHelp={() => setHelpOpen(true)}
@@ -1838,6 +1841,7 @@ export function Workspace({
                                 nav.escapeToSearch();
                             }}
                             onCreate={handleCreate}
+                            onReload={handleReload}
                             onRequestMove={setMovingNoteId}
                             onDuplicate={handleDuplicate}
                             onOpenInNewWindow={
