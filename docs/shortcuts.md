@@ -89,6 +89,9 @@ keeps its indent.
 Paired `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `==mark==` and `++underline++`
 apply inline formatting. A backslash before the opening delimiter keeps it literal.
 
+In the block editor or Markdown source, select text and press the backtick key to wrap it in
+inline code. For a selection spanning soft line breaks, each line gets its own code span.
+
 A text selection across blocks (a drag, or `⇧↑` / `⇧↓` / `⇧←` / `⇧→` past a block’s edge) supports
 copy, cut, typing, paste, Backspace/Delete and Enter. Deletion joins the text before and after the
 selection into one block; Enter puts them in separate blocks. An image/table endpoint, mixed

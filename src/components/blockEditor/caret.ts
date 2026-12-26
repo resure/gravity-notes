@@ -520,49 +520,57 @@ export function isEmptyHtml(html: string): boolean {
     );
 }
 
-/** Remove the empty element(s) that splitting formatting at a range boundary leaves beside it. */
-function dropEmptyEdge(node: Node | null, edge: 'firstChild' | 'lastChild'): void {
-    let current = node;
-    while (current instanceof HTMLElement) {
-        if (!current.textContent && !current.querySelector('br, img')) {
-            if (current.tagName !== 'BR') current.remove();
-            return;
+function wrapRangeInCode(range: Range): Range {
+    const edges = new Set<Element>();
+    for (const boundary of [range.startContainer, range.endContainer]) {
+        let node = boundary;
+        while (node !== range.commonAncestorContainer && node.parentElement) {
+            if (node instanceof Element && node.textContent) edges.add(node);
+            node = node.parentElement;
         }
-        current = current[edge];
     }
-}
-
-/**
- * Replace a range with ONE code span of its visible text. Code holds no markup of its own on disk,
- * so formatting or another code span kept inside it would come back as literal `**` or backticks.
- * Returns the span's text node and where the wrapped text sits in it.
- */
-function wrapRangeInCode(range: Range): [text: Node, start: number, end: number] {
-    const fragment = range.extractContents();
+    const fragment = range.cloneContents();
     fragment.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-    const code = document.createElement('code');
-    const wrapped = fragment.textContent ?? '';
-    code.textContent = wrapped;
-    range.insertNode(code);
+    const lines = (fragment.textContent ?? '').split('\n');
+    const replacement = document.createDocumentFragment();
+    for (const [index, line] of lines.entries()) {
+        if (index) replacement.append(document.createElement('br'));
+        if (line) {
+            const code = document.createElement('code');
+            code.textContent = line;
+            replacement.append(code);
+        }
+    }
+    const first = replacement.firstChild;
+    const last = replacement.lastChild;
+    if (!first || !last) return range;
 
-    code.parentNode?.normalize();
-    dropEmptyEdge(code.previousSibling, 'lastChild');
-    dropEmptyEdge(code.nextSibling, 'firstChild');
-    // Two code spans side by side do not read back as two, so join what is left of a split one.
-    const before = code.previousSibling;
-    const after = code.nextSibling;
+    range.deleteContents();
+    range.insertNode(replacement);
+    first.parentNode?.normalize();
+    for (const edge of edges) {
+        if (!edge.textContent && !edge.querySelector('br, img, a')) edge.remove();
+    }
+
+    const before = first.previousSibling;
+    const after = last.nextSibling;
     let start = 0;
-    if (before instanceof HTMLElement && before.tagName === 'CODE') {
+    if (first.nodeName === 'CODE' && before?.nodeName === 'CODE') {
         start = before.textContent?.length ?? 0;
-        code.prepend(before.textContent ?? '');
+        first.textContent = (before.textContent ?? '') + first.textContent;
         before.remove();
     }
-    if (after instanceof HTMLElement && after.tagName === 'CODE') {
-        code.append(after.textContent ?? '');
+    const end = last.textContent?.length ?? 0;
+    if (last.nodeName === 'CODE' && after?.nodeName === 'CODE') {
+        last.textContent += after.textContent ?? '';
         after.remove();
     }
-    code.normalize();
-    return [code.firstChild ?? code, start, start + wrapped.length];
+    const selected = document.createRange();
+    if (first.firstChild) selected.setStart(first.firstChild, start);
+    else selected.setStartBefore(first);
+    if (last.firstChild) selected.setEnd(last.firstChild, end);
+    else selected.setEndAfter(last);
+    return selected;
 }
 
 /** Wrap or unwrap the current selection in an inline <code> element. */
@@ -588,10 +596,7 @@ export function toggleInlineCode(): void {
             sel.addRange(r);
         }
     } else {
-        const [text, start, end] = wrapRangeInCode(range);
-        const r = document.createRange();
-        r.setStart(text, start);
-        r.setEnd(text, end);
+        const r = wrapRangeInCode(range);
         sel.removeAllRanges();
         sel.addRange(r);
     }

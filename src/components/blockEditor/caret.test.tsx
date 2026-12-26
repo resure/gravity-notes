@@ -1,5 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
+import {inlineHtmlToMarkdown, markdownToBlocks} from '../../markdown';
+
 import {
     htmlToText,
     positionNearX,
@@ -7,6 +9,7 @@ import {
     setCaretAtPoint,
     splitHtmlAtCaret,
     textOffsetOf,
+    wrapSelectionInCode,
 } from './caret';
 
 type Box = {start: number; end: number; rect: DOMRect};
@@ -244,5 +247,38 @@ describe('splitHtmlAtCaret', () => {
         window.getSelection()!.addRange(range);
 
         expect(splitHtmlAtCaret(el)).toEqual(['AAA', 'B']);
+    });
+});
+
+describe('inline code selection', () => {
+    it('wraps soft lines separately so they reload as code', () => {
+        const el = content('one<br>two');
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        window.getSelection()!.addRange(range);
+        expect(wrapSelectionInCode(el)).toBe(true);
+        const saved = inlineHtmlToMarkdown(el.innerHTML);
+        expect(saved).toBe('`one`\n`two`');
+        expect(markdownToBlocks(saved)[0].html).toBe('<code>one</code><br><code>two</code>');
+    });
+
+    it('leaves a selection consisting of an empty link alone', () => {
+        const el = content('<a href="https://a.test"></a>');
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        window.getSelection()!.addRange(range);
+        expect(wrapSelectionInCode(el)).toBe(true);
+        expect(inlineHtmlToMarkdown(el.innerHTML)).toBe('[](https://a.test)');
+    });
+
+    it('keeps unselected empty links at the edges', () => {
+        const el = content('<a href="https://a.test"></a>word<a href="https://b.test"></a>');
+        const range = document.createRange();
+        range.selectNodeContents(el.childNodes[1]);
+        window.getSelection()!.addRange(range);
+        expect(wrapSelectionInCode(el)).toBe(true);
+        expect(inlineHtmlToMarkdown(el.innerHTML)).toBe(
+            '[](https://a.test)`word`[](https://b.test)',
+        );
     });
 });

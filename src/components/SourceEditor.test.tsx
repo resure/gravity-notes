@@ -83,6 +83,48 @@ describe('SourceEditor — backtick over a selection', () => {
         expect(view.state.sliceDoc(from, to)).toBe(text);
     });
 
+    it.each([
+        ['`one`two', 5, 8, '`onetwo`', 'two'],
+        ['one`two`', 3, 0, '`onetwo`', 'one'],
+        ['`one`two`three`', 5, 8, '`onetwothree`', 'two'],
+        ['`` a` ``b', 8, 9, '``a`b``', 'b'],
+        ['one\ntwo', 0, 7, '`one`\n`two`', 'one`\n`two'],
+    ] as const)(
+        'wraps %s without joining delimiter runs',
+        (value, anchor, head, expected, selected) => {
+            const {content, onChange} = mount(value);
+            const view = EditorView.findFromDOM(content)!;
+            act(() => view.dispatch({selection: {anchor, head}}));
+            act(() => {
+                type(view, '`');
+            });
+            expect(onChange).toHaveBeenLastCalledWith(expected);
+            const range = view.state.selection.main;
+            expect(view.state.sliceDoc(range.from, range.to)).toBe(selected);
+            expect(range.anchor < range.head).toBe(anchor < head);
+        },
+    );
+
+    it('joins two ranges flanking the same code span once', () => {
+        const {content, onChange} = mount('a`b`c');
+        const view = EditorView.findFromDOM(content)!;
+        act(() =>
+            view.dispatch({
+                selection: EditorSelection.create([
+                    EditorSelection.range(0, 1),
+                    EditorSelection.range(4, 5),
+                ]),
+            }),
+        );
+        act(() => {
+            type(view, '`');
+        });
+        expect(onChange).toHaveBeenLastCalledWith('`abc`');
+        expect(
+            view.state.selection.ranges.map(({from, to}) => view.state.sliceDoc(from, to)),
+        ).toEqual(['a', 'c']);
+    });
+
     it('types a backtick at an empty cursor beside a wrapped selection', () => {
         const {content, onChange} = mount('one two');
         const view = EditorView.findFromDOM(content)!;

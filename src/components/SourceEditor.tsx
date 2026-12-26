@@ -3,10 +3,21 @@ import {forwardRef, useEffect, useImperativeHandle, useRef} from 'react';
 import {closeBrackets, closeBracketsKeymap} from '@codemirror/autocomplete';
 import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
 import {markdown, markdownKeymap, markdownLanguage} from '@codemirror/lang-markdown';
-import {HighlightStyle, bracketMatching, syntaxHighlighting} from '@codemirror/language';
+import {
+    HighlightStyle,
+    bracketMatching,
+    syntaxHighlighting,
+    syntaxTree,
+} from '@codemirror/language';
 import {languages} from '@codemirror/language-data';
 import {highlightSelectionMatches, search, searchKeymap} from '@codemirror/search';
-import {Compartment, EditorSelection, EditorState} from '@codemirror/state';
+import {
+    ChangeSet,
+    Compartment,
+    EditorSelection,
+    EditorState,
+    type SelectionRange,
+} from '@codemirror/state';
 import {
     Decoration,
     type DecorationSet,
@@ -38,32 +49,81 @@ function withoutAppChords(bindings: readonly KeyBinding[]): KeyBinding[] {
     });
 }
 
-// A backtick typed over a selection wraps it in inline code instead of replacing it — the block
-// editor does the same. (Not via closeBrackets: that would also pair a bare backtick.)
+function adjacentCode(state: EditorState, position: number, side: -1 | 1) {
+    const span = syntaxTree(state).resolveInner(position, side).parent;
+    if (span?.name !== 'InlineCode' || (side < 0 ? span.to : span.from) !== position) return null;
+    if (!span.firstChild || !span.lastChild) return null;
+    const raw = state.sliceDoc(span.firstChild.to, span.lastChild.from);
+    if (raw.includes('\n')) return null;
+    const body = raw.startsWith(' ') && raw.endsWith(' ') && raw.trim() ? raw.slice(1, -1) : raw;
+    return {from: span.from, to: span.to, body};
+}
+
 const wrapSelectionInCode = EditorView.inputHandler.of((view, _from, _to, text) => {
     const {state} = view;
     if (text !== '`' || state.selection.ranges.every((range) => range.empty)) return false;
-    view.dispatch(
-        state.changeByRange((range) => {
-            // An empty cursor among the selections just types its backtick.
-            if (range.empty) {
-                return {
-                    changes: {from: range.from, insert: text},
-                    range: EditorSelection.cursor(range.from + text.length),
-                };
+    const {ranges, mainIndex} = state.selection;
+    const changes = [];
+    const selection: SelectionRange[] = [];
+    let delta = 0;
+    for (let i = 0; i < ranges.length; i++) {
+        const range = ranges[i];
+        if (range.empty) {
+            changes.push({from: range.from, insert: text});
+            delta += text.length;
+            selection.push(EditorSelection.cursor(range.from + delta));
+            continue;
+        }
+        const before = adjacentCode(state, range.from, -1);
+        const includeBefore = before && (!i || ranges[i - 1].to < before.from);
+        const from = includeBefore ? before.from : range.from;
+        let body = includeBefore ? before.body : '';
+        const selected = [];
+        let to = range.to;
+
+        // Selections flanking one code span must share a replacement to avoid overlapping edits.
+        while (true) {
+            const current = ranges[i];
+            const start = body.length;
+            body += state.sliceDoc(current.from, current.to);
+            selected.push({start, end: body.length, forward: current.anchor < current.head});
+            to = current.to;
+            const after = adjacentCode(state, current.to, 1);
+            const next = ranges[i + 1];
+            if (!after || (next && next.from < after.to)) break;
+            body += after.body;
+            to = after.to;
+            if (!next || next.empty || next.from !== after.to) break;
+            i++;
+        }
+        const delimiters = [];
+        let offset = 0;
+        for (const line of body.split('\n')) {
+            if (line) {
+                const {fence, padding} = codeSpanDelimiters(line);
+                delimiters.push(
+                    {from: offset, insert: fence + padding},
+                    {from: offset + line.length, insert: padding + fence},
+                );
             }
-            const {fence, padding} = codeSpanDelimiters(state.sliceDoc(range.from, range.to));
-            const open = fence + padding;
-            return {
-                changes: [
-                    {from: range.from, insert: open},
-                    {from: range.to, insert: padding + fence},
-                ],
-                range: EditorSelection.range(range.anchor + open.length, range.head + open.length),
-            };
-        }),
-        {userEvent: 'input.type', scrollIntoView: true},
-    );
+            offset += line.length + 1;
+        }
+        const wrap = ChangeSet.of(delimiters, body.length);
+        const insert = wrap.apply(state.toText(body));
+        changes.push({from, to, insert});
+        for (const {start, end, forward} of selected) {
+            const a = from + delta + wrap.mapPos(start, 1);
+            const b = from + delta + wrap.mapPos(end, -1);
+            selection.push(forward ? EditorSelection.range(a, b) : EditorSelection.range(b, a));
+        }
+        delta += insert.length - (to - from);
+    }
+    view.dispatch({
+        changes,
+        selection: EditorSelection.create(selection, mainIndex),
+        userEvent: 'input.type',
+        scrollIntoView: true,
+    });
     return true;
 });
 
