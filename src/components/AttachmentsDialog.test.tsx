@@ -136,6 +136,7 @@ describe('AttachmentsDialog', () => {
         // Default order is Recent (updatedAt desc).
         expect(names()).toEqual(['small.png', 'mid.png', 'big.png']);
 
+        await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus());
         await user.click(screen.getByLabelText('Sort attachments'));
         await user.click(await screen.findByRole('option', {name: 'Largest'}));
 
