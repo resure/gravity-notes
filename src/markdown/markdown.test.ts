@@ -931,6 +931,11 @@ describe('line breaks inside table cells', () => {
             .at(-1);
 
     it.each([
+        ['<a href="https://example.com"></a>', '| [](https://example.com) |'],
+        [
+            '<a href="https://example.com" data-autolink="">https://exam<br>ple.com</a>',
+            '| [https://exam<br>ple.com](https://example.com) |',
+        ],
         // A code span is split: `<br>` inside backticks would be literal text.
         ['<code>one<br>two</code>', '| `one`<br>`two` |'],
         ['<code>one\ntwo</code>', '| `one`<br>`two` |'],

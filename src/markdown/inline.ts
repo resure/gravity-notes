@@ -217,7 +217,7 @@ export function inlineHtmlToMarkdown(html: string): string {
 const CLOSERS = String.raw`((?:<\/[a-z][a-z0-9]*>)*)$`;
 const TRAILING_WRAPPER = /(?:<\/(?:div|p)>)+$/i;
 const TRAILING_PLACEHOLDER = new RegExp(String.raw`(?:<br\s*\/?>|\n)${CLOSERS}`, 'i');
-const EMPTY_FORMATTING = /<(?!div\b|p\b)([a-z][a-z0-9]*)\b[^>]*><\/\1>/gi;
+const EMPTY_FORMATTING = /<(?!(?:a|div|p)\b)([a-z][a-z0-9]*)\b[^>]*><\/\1>/gi;
 const TRAILING_BREAK = new RegExp(String.raw`<br>${CLOSERS}`, 'i');
 
 /**
@@ -327,7 +327,7 @@ function serializeInline(html: string): string {
         closed = null;
 
         if (tag.name === 'br') {
-            out += '\n';
+            pushText('\n');
             continue;
         }
         if (tag.name === 'div' || tag.name === 'p') {
