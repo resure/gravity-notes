@@ -4,6 +4,21 @@ All notable changes to Gravity Notes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and the project aims to adhere to
 [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-26
+
+### Added
+
+- Drag table rows or press `⌥↑` / `⌥↓` to reorder them. The header stays in place.
+- Press `⇧Enter` to start a new line inside a table cell. Preview also renders `<br>` as a line break outside code.
+- Select text and press the backtick key to wrap it in inline code in the block editor or Markdown source.
+- Right-click empty space in the note list to create a note or reload notes.
+
+### Fixed
+
+- Notes with matching timestamps or titles keep their order after a reload.
+- The ⋯ menus for notes and folders open next to their buttons after a right-click.
+- `⌘E` now preserves the visible text and line breaks in selections with mixed formatting.
+
 ## [0.14.0] - 2026-10-31
 
 ### Added
