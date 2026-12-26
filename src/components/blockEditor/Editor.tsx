@@ -106,6 +106,7 @@ import {
     expandBlockIds,
     listNumbers,
     moveBlockSubtrees,
+    moveTableRowData,
     normalizeDepths,
     pasteTableGrid,
     selectionRoots,
@@ -2121,6 +2122,14 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         focusReq.current = {id: tableCellId(id, nextRow, 0), pos: 'start'};
     };
 
+    /** Move a table row (a header row stays put); false when there is nowhere to move it. */
+    const moveTableRow = (id: string, from: number, to: number): boolean => {
+        const block = findBlock(id);
+        if (!block?.table || moveTableRowData(block.table, from, to) === block.table) return false;
+        updateTable(id, (table) => moveTableRowData(table, from, to));
+        return true;
+    };
+
     const deleteTableColumn = (id: string, column: number) => {
         const block = findBlock(id);
         const columns = block?.table?.cells[0]?.length ?? 0;
@@ -2207,6 +2216,16 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         if (e.key === '`' && !mod && !e.altKey && wrapSelectionInCode(element)) {
             e.preventDefault();
             updateTableCell(blockId, row, column, element.innerHTML);
+            return;
+        }
+
+        // ⌥↑ / ⌥↓ move the row, as they move a line in the Markdown source. The caret rides along.
+        if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault();
+            const target = row + (e.key === 'ArrowUp' ? -1 : 1);
+            const offset = getCaretOffset(element);
+            if (moveTableRow(blockId, row, target))
+                focusReq.current = {id: tableCellId(blockId, target, column), pos: offset};
             return;
         }
 
@@ -4843,6 +4862,11 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         onTableAddRow: addTableRow,
         onTableAddColumn: addTableColumn,
         onTableDeleteRow: deleteTableRow,
+        // Focus follows the dropped row, so the toolbar's next action applies to it.
+        onTableMoveRow: (id, from, to, focusColumn) => {
+            if (moveTableRow(id, from, to))
+                focusReq.current = {id: tableCellId(id, to, focusColumn), pos: 'end'};
+        },
         onTableDeleteColumn: deleteTableColumn,
         onTableToggleHeaderRow: (id) =>
             updateTable(id, (table) => ({...table, headerRow: !table.headerRow})),

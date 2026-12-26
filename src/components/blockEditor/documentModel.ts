@@ -304,6 +304,20 @@ export function deleteTableRowData(table: TableData, row: number): TableData {
     return {...table, cells: table.cells.filter((_, index) => index !== row)};
 }
 
+/**
+ * Move a row to another position. A header row stays where it is: it neither moves nor gives up
+ * the top slot, since in a pipe table it is the line above the separator.
+ */
+export function moveTableRowData(table: TableData, from: number, to: number): TableData {
+    const first = table.headerRow ? 1 : 0;
+    const rows = table.cells.length;
+    if (from === to || from < first || to < first || from >= rows || to >= rows) return table;
+    const cells = [...table.cells];
+    const [moved] = cells.splice(from, 1);
+    cells.splice(to, 0, moved);
+    return {...table, cells};
+}
+
 export function deleteTableColumnData(table: TableData, column: number): TableData {
     const columns = table.cells[0]?.length ?? 0;
     if (columns <= 1 || column < 0 || column >= columns) return table;

@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
-import type {ClipboardEvent, KeyboardEvent} from 'react';
+import type {ClipboardEvent, KeyboardEvent, MutableRefObject, ReactNode} from 'react';
 
 import {stripZeroWidth} from './caret';
 import {widestRow} from './types';
@@ -29,6 +29,7 @@ interface TableBlockProps {
     onAddRow: (blockId: string) => void;
     onAddColumn: (blockId: string) => void;
     onDeleteRow: (blockId: string, row: number) => void;
+    onMoveRow: (blockId: string, from: number, to: number, focusColumn: number) => void;
     onDeleteColumn: (blockId: string, column: number) => void;
     onToggleHeaderRow: (blockId: string) => void;
     onToggleHeaderColumn: (blockId: string) => void;
@@ -42,9 +43,23 @@ interface TableCellProps {
     header: boolean;
     props: TableBlockProps;
     onFocusCell: () => void;
+    /** The cell an IME composition is open in, shared by the table's cells. */
+    composingCell: MutableRefObject<HTMLElement | null>;
+    /** The row's drag handle, carried by its first cell. */
+    handle?: ReactNode;
 }
 
-function TableCell({blockId, row, column, html, header, props, onFocusCell}: TableCellProps) {
+function TableCell({
+    blockId,
+    row,
+    column,
+    html,
+    header,
+    props,
+    onFocusCell,
+    composingCell,
+    handle,
+}: TableCellProps) {
     // Written by the ref callback below, so it is a mutable holder rather than a React-owned ref
     // (React 18's `useRef<T>(null)` types `.current` read-only).
     const ref = useRef<HTMLDivElement | null>(null);
@@ -62,6 +77,7 @@ function TableCell({blockId, row, column, html, header, props, onFocusCell}: Tab
 
     return (
         <td className={header ? 'table-header-cell' : undefined}>
+            {handle}
             <div
                 ref={(element) => {
                     ref.current = element;
@@ -78,11 +94,13 @@ function TableCell({blockId, row, column, html, header, props, onFocusCell}: Tab
                 data-table-block-id={blockId}
                 data-table-row={row}
                 data-table-column={column}
-                onCompositionStart={() => {
+                onCompositionStart={(event) => {
                     composing.current = true;
+                    composingCell.current = event.currentTarget;
                 }}
                 onCompositionEnd={(event) => {
                     composing.current = false;
+                    composingCell.current = null;
                     props.onCellInput(blockId, row, column, event.currentTarget.innerHTML);
                 }}
                 onInput={(event) => {
@@ -106,11 +124,96 @@ export default function TableBlock(props: TableBlockProps) {
     const {block} = props;
     const table = block.table;
     const [focusedCell, setFocusedCell] = useState({row: 0, column: 0});
+    // A row being dragged by its handle: where it came from and the row the pointer is over.
+    const [rowDrag, setRowDrag] = useState<{
+        from: number;
+        over: number;
+        /** The pointer that started the drag; any other one is ignored until it ends. */
+        pointerId: number;
+        handle: HTMLElement;
+    } | null>(null);
+    const composingCell = useRef<HTMLElement | null>(null);
+    const bodyRef = useRef<HTMLTableSectionElement>(null);
     if (!table) return null;
 
     const rows = table.cells.length;
     const columns = Math.max(1, widestRow(table.cells));
     const preventBlur = (event: React.MouseEvent) => event.preventDefault();
+    // A header row is the line above the separator in the file, so it stays where it is.
+    const firstMovable = table.headerRow ? 1 : 0;
+    const canMoveRows = rows - firstMovable > 1;
+
+    /** The movable row under the pointer: the last one whose top edge is above it. */
+    const rowUnder = (y: number): number => {
+        const trs = bodyRef.current?.rows;
+        if (!trs) return firstMovable;
+        // Row tops are in order, so a binary search measures only a few rows per pointer move.
+        let low = firstMovable;
+        let high = trs.length - 1;
+        while (low < high) {
+            const middle = Math.ceil((low + high) / 2);
+            if (y >= trs[middle].getBoundingClientRect().top) low = middle;
+            else high = middle - 1;
+        }
+        return low;
+    };
+
+    // An open composition commits to its cell by row index, so moving rows under it would write
+    // the text into another row. (`isConnected`: a removed cell never reports its end.)
+    const isComposing = () => composingCell.current?.isConnected ?? false;
+
+    // Pointer events rather than HTML drag-and-drop: the editor's own drop handling reads a native
+    // drag over the note as a block or file being moved.
+    const rowHandle = (row: number) => (
+        <button
+            type="button"
+            className={
+                'table-row-handle' + (rowDrag?.from === row ? ' table-row-handle_dragging' : '')
+            }
+            contentEditable={false}
+            tabIndex={-1}
+            aria-label={`Move row ${row + 1}`}
+            title="Drag to move the row (⌥↑ / ⌥↓)"
+            onMouseDown={preventBlur}
+            onPointerDown={(event) => {
+                if (event.button !== 0 || isComposing()) return;
+                // (A handle that went away mid-drag never reports its end, so it holds no claim.)
+                if (rowDrag && rowDrag.pointerId !== event.pointerId && rowDrag.handle.isConnected)
+                    return;
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+                setRowDrag({
+                    from: row,
+                    over: row,
+                    pointerId: event.pointerId,
+                    handle: event.currentTarget,
+                });
+            }}
+            onPointerMove={(event) => {
+                if (rowDrag?.pointerId !== event.pointerId) return;
+                const over = rowUnder(event.clientY);
+                if (over !== rowDrag.over) setRowDrag({...rowDrag, over});
+            }}
+            onPointerUp={(event) => {
+                if (rowDrag?.pointerId !== event.pointerId) return;
+                if (rowDrag.over !== rowDrag.from && !isComposing()) {
+                    const column = Math.min(focusedCell.column, columns - 1);
+                    props.onMoveRow(block.id, rowDrag.from, rowDrag.over, column);
+                }
+                setRowDrag(null);
+            }}
+            onPointerCancel={(event) => {
+                if (rowDrag?.pointerId === event.pointerId) setRowDrag(null);
+            }}
+        />
+    );
+
+    const rowClass = (row: number): string | undefined => {
+        if (!rowDrag) return undefined;
+        if (row === rowDrag.from) return 'table-row_dragging';
+        if (row !== rowDrag.over) return undefined;
+        // The line marks the edge the row will land on: above when moving up, below when down.
+        return rowDrag.over < rowDrag.from ? 'table-row_drop-before' : 'table-row_drop-after';
+    };
 
     return (
         <div className="table-block-shell">
@@ -159,9 +262,9 @@ export default function TableBlock(props: TableBlockProps) {
 
             <div className="table-scroll">
                 <table className="simple-table">
-                    <tbody>
+                    <tbody ref={bodyRef}>
                         {table.cells.map((cells, row) => (
-                            <tr key={row}>
+                            <tr key={row} className={rowClass(row)}>
                                 {Array.from({length: columns}, (_, column) => (
                                     <TableCell
                                         key={column}
@@ -175,6 +278,12 @@ export default function TableBlock(props: TableBlockProps) {
                                         }
                                         props={props}
                                         onFocusCell={() => setFocusedCell({row, column})}
+                                        composingCell={composingCell}
+                                        handle={
+                                            column === 0 && canMoveRows && row >= firstMovable
+                                                ? rowHandle(row)
+                                                : undefined
+                                        }
                                     />
                                 ))}
                             </tr>

@@ -379,6 +379,11 @@ export const SHORTCUTS: ShortcutDescriptor[] = [
         group: 'Editing',
     },
     {
+        keys: 'alt+up',
+        description: 'In a table, move the row up (⌥↓ down); the header row stays in place',
+        group: 'Editing',
+    },
+    {
         keys: 'tab',
         description:
             'Indent the block (⇧Tab outdents); in a table, move to the next cell; in code, indent the line',

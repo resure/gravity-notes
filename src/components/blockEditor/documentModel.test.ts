@@ -11,6 +11,7 @@ import {
     duplicateBlockGroups,
     expandBlockIds,
     moveBlockSubtrees,
+    moveTableRowData,
     normalizeDepths,
     pasteTableGrid,
     selectionRoots,
@@ -291,6 +292,20 @@ describe('table matrix operations', () => {
             align: [null, null, 'right', null],
             widths: [5, 6, 7, 0],
         });
+    });
+
+    it('moves a row, keeping a header row in place', () => {
+        const plain: TableData = {cells: [['a'], ['b'], ['c']]};
+        expect(moveTableRowData(plain, 0, 2).cells).toEqual([['b'], ['c'], ['a']]);
+        expect(moveTableRowData(plain, 2, 0).cells).toEqual([['c'], ['a'], ['b']]);
+        expect(moveTableRowData(plain, 1, 1)).toBe(plain);
+        expect(moveTableRowData(plain, 2, 3)).toBe(plain);
+        expect(moveTableRowData(plain, -1, 0)).toBe(plain);
+
+        const headed: TableData = {...plain, headerRow: true};
+        expect(moveTableRowData(headed, 0, 1)).toBe(headed);
+        expect(moveTableRowData(headed, 1, 0)).toBe(headed);
+        expect(moveTableRowData(headed, 1, 2).cells).toEqual([['a'], ['c'], ['b']]);
     });
 
     it('keeps at least one row and one column', () => {
