@@ -431,6 +431,19 @@ describe('orderNotes', () => {
         },
     );
 
+    it.each(['updated', 'created', 'title', 'title-desc'] as const)(
+        'breaks ties between distinct paths that collate equally (%s)',
+        (sort) => {
+            const ids = ['✈/Same.md', '✈\uFE0F/Same.md'];
+            const tied = ids.map((id) => note(id, 'Same', 100));
+            for (const pinned of [[], ids]) {
+                const meta = {...DEFAULT_METADATA, sort, pinned};
+                expect(orderNotes(tied, meta).map((n) => n.id)).toEqual(ids);
+                expect(orderNotes([...tied].reverse(), meta).map((n) => n.id)).toEqual(ids);
+            }
+        },
+    );
+
     it('does not mutate the input array', () => {
         const input = [...notes];
         orderNotes(input, {...DEFAULT_METADATA, sort: 'title'});

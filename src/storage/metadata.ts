@@ -315,9 +315,12 @@ export function reconcile(
 export function orderNotes(notes: NoteMeta[], meta: NotesMetadata): NoteMeta[] {
     const pinnedSet = new Set(meta.pinned);
     const bySort = comparatorFor(meta.sort, meta.created);
-    // Files copied or synced together often share a timestamp, and the backends list a folder in no
-    // fixed order, so ties need an order of their own or those rows swap places on every refresh.
-    const compare = (a: NoteMeta, b: NoteMeta) => bySort(a, b) || a.id.localeCompare(b.id);
+    const compare = (a: NoteMeta, b: NoteMeta) => {
+        const order = bySort(a, b) || a.id.localeCompare(b.id);
+        // Unicode collation can treat distinct file paths as equal.
+        if (order || a.id === b.id) return order;
+        return a.id < b.id ? -1 : 1;
+    };
     const pinned = notes.filter((n) => pinnedSet.has(n.id)).sort(compare);
     const rest = notes.filter((n) => !pinnedSet.has(n.id)).sort(compare);
     return [...pinned, ...rest];
