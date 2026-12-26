@@ -13,7 +13,7 @@ import type {Block, BlockType, ColumnAlign, TableData} from '../components/block
 import {newBlock, uid, widestRow} from '../components/blockEditor/types';
 
 import {canCarryColor, liftBlockColor} from './color';
-import {inlineMarkdownToHtml} from './inline';
+import {cellMarkdownToHtml, inlineMarkdownToHtml} from './inline';
 import {HEADING_ANCHOR, renderTableLines} from './toMarkdown';
 
 /** How an intentionally blank row reaches disk — see `blocksToMarkdown`. */
@@ -501,7 +501,7 @@ function parseTable(rows: string[]): TableData {
     const body = rows.slice(2).map(splitRow);
     const columns = Math.max(header.length, widestRow(body), 1);
     const pad = (row: string[]) =>
-        Array.from({length: columns}, (_, column) => inlineMarkdownToHtml(row[column] ?? ''));
+        Array.from({length: columns}, (_, column) => cellMarkdownToHtml(row[column] ?? ''));
     // An all-empty header row is how a headerless table is written (GFM demands *some* header),
     // and an all-`&nbsp;` one is how the writer spells a real header row that is empty.
     const emptyHeader = header.length > 0 && header.every((cell) => cell === NBSP_ROW);

@@ -77,6 +77,19 @@ describe('NotePreview', () => {
         expect(heading?.textContent).toContain('Hi');
     });
 
+    it('draws <br> in a table cell as a line break, not as text', async () => {
+        transformMock.mockImplementation(await realTransform());
+
+        const {container} = renderWithProviders(
+            <NotePreview markup={'| h |\n| --- |\n| one<br>two |\n\n`<br>` stays code'} />,
+        );
+
+        const cell = requireBody(container).querySelector('td');
+        expect(cell?.querySelector('br')).not.toBeNull();
+        expect(cell?.textContent).not.toContain('<br>');
+        expect(requireBody(container).querySelector('code')?.textContent).toBe('<br>');
+    });
+
     it('escapes raw <script> so no script element is created', async () => {
         transformMock.mockImplementation(await realTransform());
 
