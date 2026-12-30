@@ -41,6 +41,7 @@ The search box is the heart of the app (nvALT-style **search or create**):
 | `⌘⇧;`            | Toggle blocks / Markdown source — the raw text behind the blocks, with Markdown highlighting                                              |
 | `⌘F`             | In Markdown source: find and replace (`⌘G` / `⌘⇧G` next / previous); `⌥↑` / `⌥↓` move a line, `Enter` continues a list                    |
 | `⌘↑` / `⌘↓`      | Jump to the start / end of the note                                                                                                       |
+| `⌘⇧↑` / `⌘⇧↓`    | Extend the text selection to the start / end of the note body                                                                             |
 | `⌘⇧P`            | Toggle read-only preview                                                                                                                  |
 | `⌘⇧I`            | This note’s menu — per-note font and text width, plus file actions                                                                        |
 | `⌘K`             | Link the selected text, or edit the link the caret is in (clear the URL to unlink)                                                        |
@@ -92,9 +93,11 @@ apply inline formatting. A backslash before the opening delimiter keeps it liter
 In the block editor or Markdown source, select text and press the backtick key to wrap it in
 inline code. For a selection spanning soft line breaks, each line gets its own code span.
 
-A text selection across blocks (a drag, or `⇧↑` / `⇧↓` / `⇧←` / `⇧→` past a block’s edge) supports
-copy, cut, typing, paste, Backspace/Delete and Enter. Deletion joins the text before and after the
-selection into one block; Enter puts them in separate blocks. An image/table endpoint, mixed
+To select text across blocks, drag or press `⇧↑` / `⇧↓` / `⇧←` / `⇧→` past a block’s edge. In a list,
+you can start dragging on the text, the marker or the empty space beside an item.
+
+You can copy or cut the selection, or replace it by typing or pasting. Backspace and Delete join
+the text on either side into one block. Enter puts it in two blocks. An image/table endpoint, mixed
 code/text endpoints, or an ending toggle hiding children uses whole-block handling. Starting in a
 collapsed toggle’s summary keeps its hidden children. Inline
 formatting chords (`⌘B/I/U/E/K`, `⌘⇧S`) do nothing across blocks. A multiline or rich paste over

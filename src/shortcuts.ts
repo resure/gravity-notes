@@ -379,6 +379,16 @@ export const SHORTCUTS: ShortcutDescriptor[] = [
         group: 'Editing',
     },
     {
+        keys: 'mod+shift+up',
+        description: 'Extend the text selection to the start of the note body',
+        group: 'Editing',
+    },
+    {
+        keys: 'mod+shift+down',
+        description: 'Extend the text selection to the end of the note body',
+        group: 'Editing',
+    },
+    {
         keys: 'alt+up',
         description: 'In a table, move the row up (⌥↓ down); the header row stays in place',
         group: 'Editing',

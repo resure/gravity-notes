@@ -38,6 +38,8 @@ Screenshot of the earlier interface; this branch uses the Sol design described a
   the block model can't represent exactly opens on that source instead, so your file is never
   rewritten to fit the editor. An optional formatting toolbar (Settings › Show editor toolbar)
   puts the marks, text styles and block types one click away
+- **Select text across blocks** — drag from the text, a list marker or the space beside an item.
+  `⌘⇧↑` and `⌘⇧↓` extend the selection to the start or end of the note body
 - **Markdown as you type**: headings, lists, tasks, bold, italic, code, strikethrough,
   `==highlight==` and `++underline++`; Markdown paste keeps complete blocks and surrounding text,
   and rich text pasted from Google Docs, Notion or a web page keeps its headings, lists, to-dos,

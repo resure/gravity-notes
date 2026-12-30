@@ -83,6 +83,7 @@ import {
     moveCaretOutOfAtom,
     positionNearX,
     rangeTextWithin,
+    selectionBoundary,
     selectionHtml,
     setCaret,
     setCaretAtPoint,
@@ -118,6 +119,7 @@ import {htmlToBlocks} from './htmlImport';
 import {LANGUAGE_ITEMS} from './languages';
 import {LONG_DOCUMENT_BLOCKS, useScrollAnchoring} from './scrollAnchoring';
 import {subscribeSelectionFrame} from './selectionFrame';
+import {listenForTextDrag} from './textDrag';
 import {
     BLOCK_COLORS,
     BLOCK_TYPES,
@@ -1113,11 +1115,11 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     const indexOf = (id: string) => blocksRef.current.findIndex((b) => b.id === id);
     const findBlock = (id: string) => blocksRef.current.find((b) => b.id === id);
 
-    const clearBlockSelection = () => {
+    const clearBlockSelection = useCallback(() => {
         selectionAnchor.current = null;
         selectionFocus.current = null;
         setSelectedIds(new Set());
-    };
+    }, []);
 
     /**
      * Leave no caret and no highlighted text behind when blocks become the selection.
@@ -1343,38 +1345,47 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         return {id: tableCellId(block.id, row, column), pos: edge};
     };
 
-    /**
-     * Run a selection change that crosses blocks. WebKit clamps a selection to the editing host it
-     * started in, so `extend` into the next block's contentEditable lands at the END of the
-     * current one instead; with the editor's root editable for the duration of the call, both
-     * blocks share one host and the selection lands where asked. It survives the root going back
-     * (WebKit validates a selection when it is set, not afterwards). WebKit also hands keyboard
-     * focus to the root once it is editable, so a block gets it back — without that the next
-     * ⇧-arrow landed on the root and never reached the block's handler. That block is the one
-     * holding the selection's START: WebKit collapses the selection onto a focused host that does
-     * not contain it, which undid every extension upwards or leftwards. Chromium needs none of
-     * this, and there the root's flip dropped focus too, and refocusing collapsed the selection.
-     */
-    const acrossBlocks = (host: HTMLElement, change: () => void) => {
-        const root = rootRef.current;
-        if (!CLAMPS_SELECTION_TO_HOST || !root || root.isContentEditable) {
-            change();
-            return;
-        }
-        root.contentEditable = 'true';
-        try {
-            change();
-        } finally {
-            root.removeAttribute('contenteditable');
-            if (!blockElementOf(document.activeElement)) {
-                const sel = window.getSelection();
-                const start = sel?.rangeCount
-                    ? blockElementOf(sel.getRangeAt(0).startContainer)
-                    : null;
-                (start && root.contains(start) ? start : host).focus({preventScroll: true});
+    // WebKit requires one editing host to set the range and focus at its start to keep it.
+    const acrossBlocks = useCallback(
+        (host: HTMLElement, change: () => void) => {
+            const root = rootRef.current;
+            if (!CLAMPS_SELECTION_TO_HOST || !root || root.isContentEditable) {
+                change();
+                return;
             }
-        }
-    };
+            root.contentEditable = 'true';
+            try {
+                change();
+            } finally {
+                root.removeAttribute('contenteditable');
+                if (!blockElementOf(document.activeElement)) {
+                    const sel = window.getSelection();
+                    const start = sel?.rangeCount
+                        ? blockElementOf(sel.getRangeAt(0).startContainer)
+                        : null;
+                    // WebKit can still scroll back to the anchor during a mouse drag despite preventScroll.
+                    const pane = scrollContainerRef?.current;
+                    const top = pane?.scrollTop ?? 0;
+                    (start && root.contains(start) ? start : host).focus({preventScroll: true});
+                    if (pane) pane.scrollTop = top;
+                }
+            }
+        },
+        [scrollContainerRef],
+    );
+
+    const extendSelectionTo = useCallback(
+        (host: HTMLElement, focus: [Node, number], anchor?: [Node, number]) => {
+            const selection = window.getSelection();
+            if (!selection) return false;
+            const [node, offset] = anchor ?? [selection.anchorNode, selection.anchorOffset];
+            if (!node || !rootRef.current?.contains(node)) return false;
+            // Firefox rejects Selection.extend between separate editing hosts.
+            acrossBlocks(host, () => selection.setBaseAndExtent(node, offset, ...focus));
+            return true;
+        },
+        [acrossBlocks],
+    );
 
     /**
      * ⇧ + an arrow, where the selection's FOCUS sits at the edge of its block: carry it into the
@@ -1419,21 +1430,33 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         if (!nextEl) {
             if (!vertical) return false;
             // No block beyond: run on to this block's own end, the way a last line does natively.
-            const [target, offset] = edgePosition(el, forward ? 'end' : 'start');
-            acrossBlocks(host, () => sel.extend(target, offset));
-            return true;
+            return extendSelectionTo(host, edgePosition(el, forward ? 'end' : 'start'));
         }
         nextEl.scrollIntoView({block: 'nearest'});
-        const [target, offset] = vertical
+        const focus = vertical
             ? positionNearX(nextEl, x, forward ? 'top' : 'bottom')
             : edgePosition(nextEl, forward ? 'start' : 'end');
-        acrossBlocks(host, () => sel.extend(target, offset));
-        return true;
+        return extendSelectionTo(host, focus);
     };
 
     const focusNavigableBlock = (block: BlockData, edge: 'start' | 'end') => {
         const {id, pos} = caretTargetIn(block, edge);
         focusNow(id, pos);
+    };
+
+    const extendToNoteEdge = (host: HTMLElement, target: BlockData, edge: 'start' | 'end') => {
+        const {id} = caretTargetIn(target, edge);
+        const end = refs.current.get(id) ?? tableRefs.current.get(id);
+        if (!end || !extendSelectionTo(host, edgePosition(end, edge))) return false;
+        const pane = scrollContainerRef?.current;
+        if (pane && edge === 'start') {
+            // A leading image can push the first line offscreen, and the sticky toolbar hides a top-aligned line.
+            const top = end.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+            pane.scrollTop = Math.max(0, pane.scrollTop + top - pane.clientHeight / 2);
+        } else {
+            end.scrollIntoView({block: edge});
+        }
+        return true;
     };
 
     const focusNavigableVertical = (block: BlockData, x: number, edge: 'top' | 'bottom') => {
@@ -2936,15 +2959,16 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             return;
         }
 
-        // ⌘↑ / ⌘↓: the start / end of the whole note, as in any text editor. Each block is its own
-        // contentEditable, so the native chord only reached the ends of the current block.
-        if (mod && !e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        if (mod && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
             const edge = e.key === 'ArrowUp' ? 'start' : 'end';
             const target = edgeEditableBlock(edge);
-            if (target) {
-                claimChord(e);
+            if (!target) return;
+            if (e.shiftKey) {
+                if (!extendToNoteEdge(el, target, edge)) return;
+            } else {
                 focusNavigableBlock(target, edge);
             }
+            claimChord(e);
             return;
         }
 
@@ -3604,12 +3628,8 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             holder.appendChild(part.cloneContents());
             return {html: stripZeroWidth(holder.innerHTML), length: part.toString().length};
         };
-        const start: Point | null = firstEl.contains(range.startContainer)
-            ? [range.startContainer, range.startOffset]
-            : null;
-        const end: Point | null = lastEl.contains(range.endContainer)
-            ? [range.endContainer, range.endOffset]
-            : null;
+        const start = selectionBoundary(firstEl, range.startContainer, range.startOffset);
+        const end = selectionBoundary(lastEl, range.endContainer, range.endOffset);
         const none = {html: '', length: 0};
         return {
             first,
@@ -3680,23 +3700,10 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         focusReq.current = {id: last.id, pos: 'start'};
     };
 
-    /**
-     * Copy/cut of a selection INSIDE a block, as Markdown.
-     *
-     * The browser's own `text/plain` is the RENDERED text, so copying `**bold**` out of a Markdown
-     * app yielded `bold`. Block-level copy already wrote Markdown (see `onSelectionClipboard`);
-     * this is the in-block half.
-     */
-    const onCopyCut = (e: ClipboardEvent<HTMLDivElement>, id: string) => {
-        // Across blocks this becomes a WHOLE-BLOCK operation, the same one the block-selection
-        // clipboard handler performs — which is both what Notion does and the only safe answer
-        // here. The partial path below cannot serve it: `deleteFromDocument` would rip nodes out of
-        // the OTHER blocks' React-owned DOM while only this one's state was committed, so the cut
-        // text came straight back on the next render (and left React reconciling against children
-        // that no longer existed).
-        //
-        // `crossesBlocks` gates the scan: `selectionBlockIds` walks every block in the note, and a
-        // plain ⌘C inside one paragraph must not pay that on a long note.
+    // The browser's plain-text clipboard drops Markdown formatting and list markers.
+    const onCopyCut = (e: ClipboardEvent<HTMLDivElement>) => {
+        const el = blockElementOf(e.target as Node);
+        if (!el?.dataset.blockId) return;
         if (crossesBlocks()) {
             const spanned = selectionBlockIds();
             if (spanned.length > 1) {
@@ -3717,15 +3724,14 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             }
         }
 
+        if (el.dataset.tableBlockId) return;
         const html = selectionHtml();
         if (!html) return; // nothing selected — let the browser do its thing
         e.preventDefault();
         e.clipboardData.setData('text/plain', inlineHtmlToMarkdown(html));
         if (e.type !== 'cut') return;
-        const el = refs.current.get(id);
-        if (!el) return;
         window.getSelection()?.deleteFromDocument();
-        commitHtml(id, el);
+        commitHtml(el.dataset.blockId, el);
     };
 
     const replaceWithMarkdown = (ids: string[], text: string) => {
@@ -4656,10 +4662,17 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         setBlockMenu({id, x: rect.left, y: rect.bottom + 4});
     };
 
-    // ----- pointer block selection -----
+    useEffect(() => {
+        const root = rootRef.current;
+        if (hidden || !root) return undefined;
+        return listenForTextDrag(root, edgeScroller, extendSelectionTo, (dragged) => {
+            selectionWasDragged.current = dragged;
+            if (selectedIdsRef.current.size) clearBlockSelection();
+        });
+    }, [hidden, edgeScroller, extendSelectionTo, clearBlockSelection]);
 
     const onSelectionPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
-        if (e.button !== 0 || e.pointerType !== 'mouse') return;
+        if (e.defaultPrevented || e.button !== 0 || e.pointerType !== 'mouse') return;
         const target = e.target as HTMLElement;
         if (target.closest('.block-body, button, a, input, textarea')) return;
         e.preventDefault();
@@ -4802,6 +4815,12 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
         return undefined;
     };
 
+    // Extending up into a table puts keyboard focus in its first cell on WebKit.
+    const textAnchorAcrossTable = () => {
+        const id = blockElementOf(window.getSelection()?.anchorNode ?? null)?.dataset.blockId;
+        return id && refs.current.has(id) && crossesBlocks() ? id : null;
+    };
+
     const nextHandlers: BlockHandlers = {
         hover,
         onContentRef: (id, el) => {
@@ -4829,7 +4848,6 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             ),
         onKeyDown,
         onPaste,
-        onCopyCut,
         onFocus: (id) => {
             setFocusedId(id);
             lastFocusedRef.current = id;
@@ -4857,8 +4875,16 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             else tableRefs.current.delete(id);
         },
         onTableCellInput: (id, row, column, html) => updateTableCell(id, row, column, html),
-        onTableCellKeyDown,
-        onTableCellPaste,
+        onTableCellKeyDown: (event, ...cell) => {
+            const anchor = textAnchorAcrossTable();
+            if (anchor) onKeyDown(event, anchor);
+            else onTableCellKeyDown(event, ...cell);
+        },
+        onTableCellPaste: (event, ...cell) => {
+            const anchor = textAnchorAcrossTable();
+            if (anchor) onPaste(event, anchor);
+            else onTableCellPaste(event, ...cell);
+        },
         onTableCellFocus: (id) => setFocusedId(id),
         onTableAddRow: addTableRow,
         onTableAddColumn: addTableColumn,
@@ -4925,7 +4951,7 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
                 onPointerCancel={finishSelectionPointer}
                 aria-label="Document editor"
             >
-                <div className="blocks">
+                <div className="blocks" onCopy={onCopyCut} onCut={onCopyCut}>
                     {blocks
                         .filter((b) => visibleIds.has(b.id))
                         .map((b) => (

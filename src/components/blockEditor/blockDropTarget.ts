@@ -3,13 +3,7 @@ export interface BlockDropTarget {
     edge: 'before' | 'after';
 }
 
-export function findBlockDropTarget(
-    root: HTMLElement,
-    x: number,
-    y: number,
-): BlockDropTarget | null {
-    const bounds = root.getBoundingClientRect();
-    if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
+export function nearestBlock(root: HTMLElement, y: number): Element | null {
     const blocks = root.querySelector('.blocks')?.children;
     if (!blocks?.length) return null;
 
@@ -24,9 +18,20 @@ export function findBlockDropTarget(
     const rect = block.getBoundingClientRect();
     if (low > 0 && y < rect.top) {
         const previous = blocks[low - 1];
-        if (y - previous.getBoundingClientRect().bottom < rect.top - y) {
-            return {id: previous.id, edge: 'after'};
-        }
+        if (y - previous.getBoundingClientRect().bottom < rect.top - y) return previous;
     }
+    return block;
+}
+
+export function findBlockDropTarget(
+    root: HTMLElement,
+    x: number,
+    y: number,
+): BlockDropTarget | null {
+    const bounds = root.getBoundingClientRect();
+    if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
+    const block = nearestBlock(root, y);
+    if (!block) return null;
+    const rect = block.getBoundingClientRect();
     return {id: block.id, edge: y < rect.top + rect.height / 2 ? 'before' : 'after'};
 }

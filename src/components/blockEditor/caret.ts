@@ -64,7 +64,7 @@ function findTextPos(el: HTMLElement, offset: number): [Node, number] {
 
 export function setCaret(el: HTMLElement, pos: CaretPos): void {
     if (typeof pos === 'object') {
-        setCaretNearX(el, pos.x, pos.edge);
+        window.getSelection()?.collapse(...positionNearX(el, pos.x, pos.edge));
         return;
     }
     const range = document.createRange();
@@ -249,30 +249,39 @@ function edgeLineY(el: HTMLElement, rect: DOMRect, edge: 'top' | 'bottom'): numb
     return edge === 'top' ? rect.top + inset : rect.bottom - inset;
 }
 
-/** Place caret on the first/last line of `el`, as close to viewport x as possible. */
-function setCaretNearX(el: HTMLElement, x: number, edge: 'top' | 'bottom'): void {
-    const rect = el.getBoundingClientRect();
-    setCaretAtPoint(el, x, edgeLineY(el, rect, edge), edge === 'top' ? 'start' : 'end');
-}
-
 /**
  * The text position on `el`'s first/last line nearest viewport x, as [node, offset] — where a
  * selection EXTENDED into `el` from a neighbouring block should land.
  */
 export function positionNearX(el: HTMLElement, x: number, edge: 'top' | 'bottom'): [Node, number] {
     const rect = el.getBoundingClientRect();
-    const range = caretRangeIn(
-        el,
-        Math.min(Math.max(x, rect.left + 2), Math.max(rect.left + 2, rect.right - 2)),
-        edgeLineY(el, rect, edge),
-    );
-    if (range) return outsideAtoms(el, [range.startContainer, range.startOffset]);
-    return edgePosition(el, edge === 'top' ? 'start' : 'end');
+    return positionAtPoint(el, x, edgeLineY(el, rect, edge), edge === 'top' ? 'start' : 'end');
 }
 
 /** The first or last text position inside `el`. */
 export function edgePosition(el: HTMLElement, edge: 'start' | 'end'): [Node, number] {
     return outsideAtoms(el, findTextPos(el, edge === 'start' ? 0 : (el.textContent ?? '').length));
+}
+
+// Cloning a range up to the first character inside <strong> leaves an empty tag that writes "****".
+export function selectionBoundary(
+    el: HTMLElement,
+    node: Node,
+    offset: number,
+): [Node, number] | null {
+    if (!el.contains(node)) return null;
+    const point = document.createRange();
+    point.setStart(node, offset);
+    while (point.startContainer !== el) {
+        const child = point.startContainer;
+        if (point.startOffset === 0) point.setStartBefore(child);
+        else if (
+            point.startOffset === (child instanceof Text ? child.length : child.childNodes.length)
+        )
+            point.setStartAfter(child);
+        else break;
+    }
+    return [point.startContainer, point.startOffset];
 }
 
 /** Character offset of an arbitrary DOM position within `el` (the selection's FOCUS, say). */
@@ -287,13 +296,12 @@ export function textOffsetOf(el: HTMLElement, node: Node, offset: number): numbe
     return pre.toString().length;
 }
 
-/** The caret at the character under a viewport point, pulled inside `el`'s box first. */
-export function setCaretAtPoint(
+export function positionAtPoint(
     el: HTMLElement,
     x: number,
     y: number,
     fallback: 'start' | 'end',
-): void {
+): [Node, number] {
     const rect = el.getBoundingClientRect();
     const clamp = (value: number, low: number, high: number) =>
         Math.min(Math.max(value, low), Math.max(low, high));
@@ -302,16 +310,17 @@ export function setCaretAtPoint(
         clamp(x, rect.left + 2, rect.right - 2),
         clamp(y, rect.top + 1, rect.bottom - 1),
     );
-    if (range) {
-        range.collapse(true);
-        const sel = window.getSelection();
-        if (sel) {
-            sel.removeAllRanges();
-            sel.addRange(range);
-            return;
-        }
-    }
-    setCaret(el, fallback);
+    if (range) return outsideAtoms(el, [range.startContainer, range.startOffset]);
+    return edgePosition(el, fallback);
+}
+
+export function setCaretAtPoint(
+    el: HTMLElement,
+    x: number,
+    y: number,
+    fallback: 'start' | 'end',
+): void {
+    window.getSelection()?.collapse(...positionAtPoint(el, x, y, fallback));
 }
 
 /** Viewport rect of the caret line; falls back to the element's first line when empty. */

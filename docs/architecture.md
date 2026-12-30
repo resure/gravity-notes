@@ -316,9 +316,12 @@ colours and underline are dropped.
 
 The editor handles text selections across its separate editing hosts: copy/cut, typed characters,
 Backspace/Delete, Enter and paste. It splits the selection’s ends and updates block state in one
-operation, keeping unselected text. Shift-arrows extend the selection across block boundaries;
-inline formatting chords are ignored while the selection spans blocks. A `beforeinput` guard also
-covers insertion or deletion that arrives without a keydown, such as dictation or autocorrect.
+operation, keeping unselected text. Drags from list markers and adjacent whitespace start a text
+selection at the nearest caret position. Shift-arrows extend the selection across block boundaries.
+`⌘⇧↑` and `⌘⇧↓` keep the anchor fixed and move the other end to the first or last visible editable
+block in the note body. Inline formatting chords are ignored while the selection spans blocks.
+A `beforeinput` guard also covers insertion or deletion that arrives without a keydown, such as
+dictation or autocorrect.
 An image/table endpoint, mixed code/text endpoints, or an ending toggle with hidden children uses
 whole-block handling. A selection starting in a collapsed toggle’s summary keeps its hidden children.
 Accepted plain, rich and internal-block pastes replace a text selection in one undo transaction,
