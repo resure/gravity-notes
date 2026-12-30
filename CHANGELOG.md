@@ -4,6 +4,14 @@ All notable changes to Gravity Notes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and the project aims to adhere to
 [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-30
+
+### Fixed
+
+- The highlight stays steady as you drag across list items, whether you start on the text, a list marker or the surrounding space.
+- `⌘⇧↑` and `⌘⇧↓` extend the selection to the start or end of the note body.
+- Replacing a selection across formatted blocks no longer leaves stray Markdown markers.
+
 ## [0.15.0] - 2026-12-26
 
 ### Added
