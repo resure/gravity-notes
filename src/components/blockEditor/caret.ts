@@ -2,6 +2,11 @@
 
 import {WIKI_LINK_CLASS} from '../../markdown';
 
+export const CLAMPS_SELECTION_TO_HOST =
+    typeof navigator !== 'undefined' &&
+    /AppleWebKit/.test(navigator.userAgent) &&
+    !/Chrome|Chromium|Android/.test(navigator.userAgent);
+
 /** An atomic inline: a wiki-link chip, which the caret steps over and never enters. */
 const ATOM = `.${WIKI_LINK_CLASS}[contenteditable="false"]`;
 

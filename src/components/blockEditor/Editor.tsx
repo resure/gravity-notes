@@ -64,6 +64,7 @@ import {findBlockDropTarget} from './blockDropTarget';
 import {CALLOUT_ITEMS} from './callouts';
 import type {CaretPos} from './caret';
 import {
+    CLAMPS_SELECTION_TO_HOST,
     caretAtEnd,
     caretAtStart,
     caretLineRect,
@@ -371,12 +372,6 @@ function blockElementOf(node: Node | null): HTMLElement | null {
     const start = node instanceof Element ? node : (node?.parentElement ?? null);
     return start?.closest<HTMLElement>('[data-block-id]') ?? null;
 }
-
-/** Safari and the desktop shell: a selection there stays inside its editing host (`acrossBlocks`). */
-const CLAMPS_SELECTION_TO_HOST =
-    typeof navigator !== 'undefined' &&
-    /AppleWebKit/.test(navigator.userAgent) &&
-    !/Chrome|Chromium|Android/.test(navigator.userAgent);
 
 /** The highlight (and root class) that paint a selection spanning blocks — see the effect. */
 const CROSS_SELECTION_HIGHLIGHT = 'gn-cross-blocks';
@@ -1381,7 +1376,10 @@ const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
             const [node, offset] = anchor ?? [selection.anchorNode, selection.anchorOffset];
             if (!node || !rootRef.current?.contains(node)) return false;
             // Firefox rejects Selection.extend between separate editing hosts.
-            acrossBlocks(host, () => selection.setBaseAndExtent(node, offset, ...focus));
+            const apply = () => selection.setBaseAndExtent(node, offset, ...focus);
+            if (document.activeElement === host && host.contains(node) && host.contains(focus[0]))
+                apply();
+            else acrossBlocks(host, apply);
             return true;
         },
         [acrossBlocks],

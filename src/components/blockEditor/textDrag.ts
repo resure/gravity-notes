@@ -1,6 +1,6 @@
 import type {EdgeScroller} from './autoScroll';
 import {nearestBlock} from './blockDropTarget';
-import {edgePosition, positionAtPoint} from './caret';
+import {CLAMPS_SELECTION_TO_HOST, edgePosition, positionAtPoint} from './caret';
 import {DRAG_SLOP} from './types';
 
 const LIST_ITEM = '[data-type="bulleted"], [data-type="numbered"], [data-type="todo"]';
@@ -55,21 +55,35 @@ export function listenForTextDrag(
             return;
 
         const {clientX, clientY, pointerId} = event;
-        const native = target.closest<HTMLElement>('.content');
-        const block = native?.closest('.block') ?? nearestBlock(root, clientY);
-        const host = native ?? block?.querySelector<HTMLElement>('.content');
-        if (!block || !host || (!native && !besideList(block, host, clientY))) return;
+        const content = target.closest<HTMLElement>('.content');
+        const block = content?.closest('.block') ?? nearestBlock(root, clientY);
+        const host = content ?? block?.querySelector<HTMLElement>('.content');
+        if (!block || !host || (!content && !besideList(block, host, clientY))) return;
         cancel?.();
         const anchor = pointInBlock(block, host, clientX, clientY);
-        if (!native) {
-            event.preventDefault();
+        let nativeDrag = Boolean(content);
+        const placeAnchor = (press: MouseEvent) => {
+            press.preventDefault();
+            nativeDrag = false;
             onSelect(false);
             host.focus({preventScroll: true});
             window.getSelection()?.collapse(...anchor);
-        }
+        };
 
         const controller = new AbortController();
         const {signal} = controller;
+        if (!content) placeAnchor(event);
+        else if (CLAMPS_SELECTION_TO_HOST) {
+            // WebKit restarts a host-only selection on every move unless the first mousedown is canceled.
+            content.addEventListener(
+                'mousedown',
+                (press) => {
+                    if (press.detail > 1 || press.defaultPrevented) cancel?.();
+                    else placeAnchor(press);
+                },
+                {once: true, signal},
+            );
+        }
         let frame = 0;
         let moved = false;
         let x = clientX;
@@ -91,7 +105,7 @@ export function listenForTextDrag(
             if (released) cancel?.();
             if (!moved) {
                 if (Math.hypot(x - clientX, y - clientY) < DRAG_SLOP) return;
-                if (native && nearestBlock(root, y) === block) return;
+                if (nativeDrag && nearestBlock(root, y) === block) return;
                 moved = true;
                 onSelect(true);
             }
@@ -100,7 +114,6 @@ export function listenForTextDrag(
                 return;
             }
             if (pointer) scroller.to(y);
-            // WebKit finishes its native, host-clamped selection after mousemove handlers run.
             if (!frame) frame = requestAnimationFrame(select);
         };
         cancel = () => {

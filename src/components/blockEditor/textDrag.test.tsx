@@ -68,6 +68,42 @@ afterEach(() => {
 });
 
 describe('dragging text across the list', () => {
+    it('extends the WebKit selection within and across items while the mouse is down', () => {
+        vi.useFakeTimers();
+        const {hosts, onChange} = setup();
+        const start = pointer(136, 115);
+        expect(fireEvent.pointerDown(hosts[0], start)).toBe(true);
+        expect(fireEvent.mouseDown(hosts[0], {...start, detail: 1})).toBe(false);
+        expect(document.activeElement).toBe(hosts[0]);
+        const selection = window.getSelection();
+        expect(selection?.anchorOffset).toBe(1);
+
+        fireEvent.pointerMove(hosts[0], pointer(166, 115));
+        act(() => vi.advanceTimersByTime(20));
+        expect(selection?.toString()).toBe('lph');
+
+        fireEvent.pointerMove(hosts[0], pointer(146, 155));
+        act(() => vi.advanceTimersByTime(20));
+        expect(selection?.focusNode).toBe(hosts[1].firstChild);
+        fireEvent.pointerMove(hosts[0], pointer(156, 155));
+        act(() => vi.advanceTimersByTime(100));
+        expect(selection?.anchorNode).toBe(hosts[0].firstChild);
+        expect(selection?.anchorOffset).toBe(1);
+        expect(selection?.focusNode).toBe(hosts[1].firstChild);
+        expect(selection?.focusOffset).toBe(3);
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('leaves a WebKit double-click to native word selection', () => {
+        const {hosts} = setup();
+        const start = pointer(136, 115);
+        expect(fireEvent.pointerDown(hosts[0], start)).toBe(true);
+        expect(fireEvent.mouseDown(hosts[0], {...start, detail: 2})).toBe(true);
+        window.getSelection()?.selectAllChildren(hosts[0]);
+        fireEvent.pointerUp(hosts[0], start);
+        expect(window.getSelection()?.toString()).toBe('Alpha');
+    });
+
     it.each([
         ['text', '.content', 126, 115],
         ['marker', '.list-marker', 112, 115],
